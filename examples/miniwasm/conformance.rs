@@ -1,0 +1,586 @@
+//! Independent typed-result conformance on small, benign Wasm modules.
+//! These are regression fixtures for the example, not a sandbox audit.
+
+use super::{
+    decode::{DecodeError, decode},
+    ir::{Program, Value},
+    vm::{Slice, Trap, Vm},
+};
+use wasmi::{Config, Engine, Linker, Module, Store, TrapCode, Val};
+
+const LIMIT: u64 = 4_096;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Outcome {
+    Return(Value),
+    DivideByZero,
+    IntegerOverflow,
+    Unreachable,
+}
+
+const fn i32_result(value: i32) -> Outcome {
+    Outcome::Return(Value::I32(value))
+}
+
+const fn i64_result(value: i64) -> Outcome {
+    Outcome::Return(Value::I64(value))
+}
+
+fn number_cases() -> [(&'static str, &'static str, Outcome); 17] {
+    [
+        (
+            "i32 wrap on add",
+            "i32.const 2147483647 i32.const 1 i32.add",
+            i32_result(i32::MIN),
+        ),
+        (
+            "i64 wrap on add",
+            "i64.const 9223372036854775807 i64.const 1 i64.add",
+            i64_result(i64::MIN),
+        ),
+        (
+            "i32 wrap on multiply",
+            "i32.const -2147483648 i32.const 2 i32.mul",
+            i32_result(0),
+        ),
+        (
+            "i64 wrap on multiply",
+            "i64.const -9223372036854775808 i64.const 2 i64.mul",
+            i64_result(0),
+        ),
+        (
+            "i32 signed quotient",
+            "i32.const -17 i32.const 5 i32.div_s",
+            i32_result(-3),
+        ),
+        (
+            "i64 signed quotient",
+            "i64.const -9876543210 i64.const 3 i64.div_s",
+            i64_result(-3_292_181_070),
+        ),
+        (
+            "i32 unsigned quotient",
+            "i32.const -1 i32.const 2 i32.div_u",
+            i32_result(i32::MAX),
+        ),
+        (
+            "i64 unsigned quotient",
+            "i64.const -1 i64.const 2 i64.div_u",
+            i64_result(i64::MAX),
+        ),
+        (
+            "i32 unsigned shift masks count",
+            "i32.const -1 i32.const 33 i32.shr_u",
+            i32_result(i32::MAX),
+        ),
+        (
+            "i64 rotation masks count",
+            "i64.const 1 i64.const 65 i64.rotl",
+            i64_result(2),
+        ),
+        (
+            "i32 signed comparison produces i32",
+            "i32.const -1 i32.const 0 i32.lt_s",
+            i32_result(1),
+        ),
+        (
+            "i64 unsigned comparison produces i32",
+            "i64.const -1 i64.const 0 i64.lt_u",
+            i32_result(0),
+        ),
+        (
+            "i64 zero extension",
+            "i32.const -1 i64.extend_i32_u",
+            i64_result(4_294_967_295),
+        ),
+        (
+            "i64 sign extension",
+            "i32.const -1 i64.extend_i32_s",
+            i64_result(-1),
+        ),
+        (
+            "i32 truncation",
+            "i64.const 4294967297 i32.wrap_i64",
+            i32_result(1),
+        ),
+        ("i64 popcnt", "i64.const -1 i64.popcnt", i64_result(64)),
+        ("i64 eqz produces i32", "i64.const 0 i64.eqz", i32_result(1)),
+    ]
+}
+
+fn trap_cases() -> [(&'static str, &'static str, &'static str, Outcome); 9] {
+    [
+        (
+            "i32 divide by zero",
+            "i32",
+            "i32.const 9 i32.const 0 i32.div_s",
+            Outcome::DivideByZero,
+        ),
+        (
+            "i64 divide by zero",
+            "i64",
+            "i64.const 9 i64.const 0 i64.div_s",
+            Outcome::DivideByZero,
+        ),
+        (
+            "i32 unsigned divide by zero",
+            "i32",
+            "i32.const 9 i32.const 0 i32.div_u",
+            Outcome::DivideByZero,
+        ),
+        (
+            "i64 remainder by zero",
+            "i64",
+            "i64.const 9 i64.const 0 i64.rem_u",
+            Outcome::DivideByZero,
+        ),
+        (
+            "i32 signed quotient overflow",
+            "i32",
+            "i32.const -2147483648 i32.const -1 i32.div_s",
+            Outcome::IntegerOverflow,
+        ),
+        (
+            "i64 signed quotient overflow",
+            "i64",
+            "i64.const -9223372036854775808 i64.const -1 i64.div_s",
+            Outcome::IntegerOverflow,
+        ),
+        (
+            "i32 minimum remainder is zero",
+            "i32",
+            "i32.const -2147483648 i32.const -1 i32.rem_s",
+            i32_result(0),
+        ),
+        (
+            "i64 minimum remainder is zero",
+            "i64",
+            "i64.const -9223372036854775808 i64.const -1 i64.rem_s",
+            i64_result(0),
+        ),
+        (
+            "explicit unreachable",
+            "i32",
+            "unreachable",
+            Outcome::Unreachable,
+        ),
+    ]
+}
+
+fn module(result: &str, body: &str) -> Vec<u8> {
+    wat::parse_str(format!(
+        "(module (func (export \"run\") (result {result}) {body}))"
+    ))
+    .expect("valid fixture WAT")
+}
+
+fn reference(bytes: &[u8], args: &[Value]) -> Outcome {
+    let mut config = Config::default();
+    config.consume_fuel(true);
+    let engine = Engine::new(&config);
+    let module = Module::new(&engine, bytes).expect("Wasmi reference validates fixture");
+    let mut store = Store::new(&engine, ());
+    store.set_fuel(100_000).expect("reference fuel is enabled");
+    let instance = Linker::new(&engine)
+        .instantiate_and_start(&mut store, &module)
+        .expect("reference fixture has no imports or start");
+    let run = instance
+        .get_func(&store, "run")
+        .expect("exported run function");
+    let ty = run.ty(&store);
+    assert_eq!(ty.results().len(), 1);
+    let args: Vec<_> = args
+        .iter()
+        .map(|arg| match *arg {
+            Value::I32(n) => Val::I32(n),
+            Value::I64(n) => Val::I64(n),
+        })
+        .collect();
+    let mut out = [Val::default_for_ty(ty.results()[0])];
+    match run.call(&mut store, &args, &mut out) {
+        Ok(()) => match out[0] {
+            Val::I32(n) => i32_result(n),
+            Val::I64(n) => i64_result(n),
+            ref other => panic!("unexpected reference result: {other:?}"),
+        },
+        Err(error) => match error.as_trap_code() {
+            Some(TrapCode::IntegerDivisionByZero) => Outcome::DivideByZero,
+            Some(TrapCode::IntegerOverflow) => Outcome::IntegerOverflow,
+            Some(TrapCode::UnreachableCodeReached) => Outcome::Unreachable,
+            _ => panic!("unexpected reference failure: {error}"),
+        },
+    }
+}
+
+fn terminal(slice: Slice) -> (u64, Option<Outcome>) {
+    match slice {
+        Slice::Yielded { used } => (used, None),
+        Slice::Returned { used, value } => (used, Some(Outcome::Return(value))),
+        Slice::Trapped { used, reason } => {
+            let outcome = match reason {
+                Trap::DivideByZero => Outcome::DivideByZero,
+                Trap::IntegerOverflow => Outcome::IntegerOverflow,
+                Trap::Unreachable => Outcome::Unreachable,
+                other => panic!("unexpected VM failure: {other:?}"),
+            };
+            (used, Some(outcome))
+        }
+    }
+}
+
+fn run_with_grants(program: &Program, args: &[Value], grant: u64) -> (u64, Outcome) {
+    let mut vm = Vm::new(program, args).expect("valid VM arguments");
+    let mut total = 0;
+    for _ in 0..LIMIT {
+        // A zero grant must not execute even the next instruction or charge fuel.
+        assert_eq!(terminal(vm.advance(0)), (0, None));
+        let (used, status) = terminal(vm.advance(grant));
+        assert!(
+            (1..=grant).contains(&used),
+            "bad slice charge: {used}/{grant}"
+        );
+        total += used;
+        assert!(
+            total <= LIMIT,
+            "small finite fixture exceeded the test budget"
+        );
+        if let Some(status) = status {
+            assert_eq!(terminal(vm.advance(0)), (0, Some(status)));
+            assert_eq!(terminal(vm.advance(7)), (0, Some(status)));
+            return (total, status);
+        }
+        assert_eq!(used, grant, "yielded before spending the supplied grant");
+    }
+    panic!("small finite fixture did not finish within slice count");
+}
+
+fn parity(name: &str, bytes: &[u8], args: &[Value], expected: Outcome) {
+    assert_eq!(reference(bytes, args), expected, "{name}: Wasmi result");
+    let program = decode(bytes).unwrap_or_else(|error| panic!("{name}: decode: {error:?}"));
+    let (fuel, full) = run_with_grants(&program, args, LIMIT);
+    assert_eq!(full, expected, "{name}: whole slice");
+    for grant in [1, 7] {
+        assert_eq!(
+            run_with_grants(&program, args, grant),
+            (fuel, expected),
+            "{name}: slice size {grant}",
+        );
+    }
+}
+
+#[test]
+fn integer_results_match_wasmi_and_expected_values() {
+    for (name, body, expected) in number_cases() {
+        let result_type = match expected {
+            Outcome::Return(Value::I32(_)) => "i32",
+            Outcome::Return(Value::I64(_)) => "i64",
+            _ => unreachable!("number fixture must return an integer"),
+        };
+        parity(name, &module(result_type, body), &[], expected);
+    }
+}
+
+#[test]
+fn integer_operator_families_match_fixed_signed_and_unsigned_examples() {
+    // -2 exercises sign bits without making the unsigned and signed expectations equal.
+    for (operator, expected32, expected64) in [
+        ("add", 1, 1),
+        ("sub", -5, -5),
+        ("mul", -6, -6),
+        ("div_s", 0, 0),
+        ("div_u", 1_431_655_764, 6_148_914_691_236_517_204),
+        ("rem_s", -2, -2),
+        ("rem_u", 2, 2),
+        ("and", 2, 2),
+        ("or", -1, -1),
+        ("xor", -3, -3),
+        ("shl", -16, -16),
+        ("shr_s", -1, -1),
+        ("shr_u", 536_870_911, 2_305_843_009_213_693_951),
+        ("rotl", -9, -9),
+        ("rotr", -536_870_913, -2_305_843_009_213_693_953),
+    ] {
+        for (ty, expected) in [
+            ("i32", i32_result(expected32)),
+            ("i64", i64_result(expected64)),
+        ] {
+            let instruction = format!("{ty}.{operator}");
+            let body = format!("{ty}.const -2 {ty}.const 3 {instruction}");
+            parity(&instruction, &module(ty, &body), &[], expected);
+        }
+    }
+
+    for (operator, expected) in [
+        ("eq", 0),
+        ("ne", 1),
+        ("lt_s", 1),
+        ("lt_u", 0),
+        ("le_s", 1),
+        ("le_u", 0),
+        ("gt_s", 0),
+        ("gt_u", 1),
+        ("ge_s", 0),
+        ("ge_u", 1),
+    ] {
+        for ty in ["i32", "i64"] {
+            let instruction = format!("{ty}.{operator}");
+            let body = format!("{ty}.const -2 {ty}.const 3 {instruction}");
+            parity(
+                &instruction,
+                &module("i32", &body),
+                &[],
+                i32_result(expected),
+            );
+        }
+    }
+
+    for (ty, width, min) in [("i32", 32, i64::from(i32::MIN)), ("i64", 64, i64::MIN)] {
+        for (operator, input, expected) in [
+            ("clz", 1, width - 1),
+            ("ctz", min, width - 1),
+            ("popcnt", -2, width - 1),
+        ] {
+            let instruction = format!("{ty}.{operator}");
+            let body = format!("{ty}.const {input} {instruction}");
+            let expected = if ty == "i32" {
+                i32_result(expected)
+            } else {
+                i64_result(i64::from(expected))
+            };
+            parity(&instruction, &module(ty, &body), &[], expected);
+        }
+        let instruction = format!("{ty}.eqz");
+        let body = format!("{ty}.const 0 {instruction}");
+        parity(&instruction, &module("i32", &body), &[], i32_result(1));
+    }
+}
+
+#[test]
+fn ordinary_arithmetic_traps_match_wasmi() {
+    for (name, result_type, body, expected) in trap_cases() {
+        parity(name, &module(result_type, body), &[], expected);
+    }
+}
+
+const SUM: &str = r#"
+(module (func (export "run") (param i32) (param i64) (result i64)
+    local.get 0
+    if
+        loop
+            local.get 1
+            local.get 0
+            i64.extend_i32_s
+            i64.add
+            local.set 1
+            local.get 0
+            i32.const 1
+            i32.sub
+            local.tee 0
+            br_if 0
+        end
+    else
+        i64.const 0
+        local.set 1
+    end
+    local.get 1))
+"#;
+
+#[test]
+fn structured_controls_and_explicit_return_match_wasmi() {
+    // These empty blocks/loop/if have no parameters or results.
+    parity(
+        "empty and nested structured controls",
+        &module(
+            "i32",
+            "i32.const 10 block loop end end i32.const 0 if end i32.const 11 i32.add",
+        ),
+        &[],
+        i32_result(21),
+    );
+    parity(
+        "taken branch to outer block keeps surrounding value, discards inner operands",
+        &module(
+            "i32",
+            "i32.const 8 block block i32.const 99 br 1 end nop end i32.const 3 i32.add",
+        ),
+        &[],
+        i32_result(11),
+    );
+    parity(
+        "conditional branch forward not taken",
+        &module(
+            "i32",
+            "(local i32) block i32.const 0 br_if 0 i32.const 3 local.set 0 end local.get 0",
+        ),
+        &[],
+        i32_result(3),
+    );
+    parity(
+        "conditional branch forward taken",
+        &module(
+            "i32",
+            "(local i32) block i32.const -1 br_if 0 i32.const 3 local.set 0 end local.get 0",
+        ),
+        &[],
+        i32_result(0),
+    );
+    parity(
+        "explicit early return skips tail",
+        &module("i64", "i64.const 41 return i64.const 99"),
+        &[],
+        i64_result(41),
+    );
+    let sum = wat::parse_str(SUM).expect("sum fixture parses");
+    parity(
+        "finite backwards branch",
+        &sum,
+        &[Value::I32(9), Value::I64(100)],
+        i64_result(145),
+    );
+    parity(
+        "else arm",
+        &sum,
+        &[Value::I32(0), Value::I64(100)],
+        i64_result(0),
+    );
+}
+
+#[test]
+fn alternating_vms_keep_independent_parameters_and_execution_state() {
+    let bytes = wat::parse_str(SUM).expect("sum fixture parses");
+    let program = decode(&bytes).expect("decode sum fixture");
+    let args = [
+        [Value::I32(9), Value::I64(100)],
+        [Value::I32(3), Value::I64(-100)],
+    ];
+    let expected = [i64_result(145), i64_result(-94)];
+    let mut vms = args
+        .each_ref()
+        .map(|args| Vm::new(&program, args).expect("construct VM"));
+    let mut results = [None, None];
+    let mut used = [0, 0];
+    for _ in 0..LIMIT {
+        for i in 0..2 {
+            if results[i].is_none() {
+                let grant = [1, 7][i];
+                assert_eq!(terminal(vms[i].advance(0)), (0, None));
+                let (charged, status) = terminal(vms[i].advance(grant));
+                assert!((1..=grant).contains(&charged));
+                used[i] += charged;
+                assert!(used[i] <= LIMIT, "alternating VM exceeded the test budget");
+                results[i] = status;
+            }
+        }
+        if results.iter().all(Option::is_some) {
+            break;
+        }
+    }
+    for i in 0..2 {
+        assert_eq!(reference(&bytes, &args[i]), expected[i]);
+        assert_eq!(results[i], Some(expected[i]));
+        assert_eq!(
+            (used[i], expected[i]),
+            run_with_grants(&program, &args[i], LIMIT),
+        );
+        assert_eq!(terminal(vms[i].advance(7)), (0, Some(expected[i])));
+    }
+    assert_ne!(
+        used[0], used[1],
+        "fixtures must take different numbers of steps"
+    );
+}
+
+#[test]
+fn unsupported_valid_modules_are_rejected_without_instantiation() {
+    let examples = [
+        (
+            "symbolic import",
+            "(module (import \"example\" \"clock\" (func)) (func (export \"run\") (result i32) i32.const 1))",
+        ),
+        (
+            "memory declaration",
+            "(module (memory 1) (func (export \"run\") (result i32) i32.const 1))",
+        ),
+        (
+            "table declaration",
+            "(module (table 1 funcref) (func (export \"run\") (result i32) i32.const 1))",
+        ),
+        (
+            "global declaration",
+            "(module (global i32 (i32.const 1)) (func (export \"run\") (result i32) i32.const 1))",
+        ),
+        (
+            "floating point instruction",
+            "(module (func (export \"run\") (result i32) f32.const 1 drop i32.const 1))",
+        ),
+        (
+            "function call",
+            "(module (func (result i32) i32.const 1) (func (export \"run\") (result i32) call 0))",
+        ),
+        (
+            "start section",
+            "(module (func) (start 0) (func (export \"run\") (result i32) i32.const 1))",
+        ),
+        (
+            "implicit function label",
+            "(module (func (export \"run\") (result i32) i32.const 1 br 0))",
+        ),
+        (
+            "value-producing block",
+            "(module (func (export \"run\") (result i32) block (result i32) i32.const 1 end))",
+        ),
+        (
+            "multiple results",
+            "(module (func (export \"run\") (result i32 i32) i32.const 1 i32.const 2))",
+        ),
+        (
+            "custom name section from ordinary named function",
+            "(module (func $named (export \"run\") (result i32) i32.const 1))",
+        ),
+        (
+            "wrong export name",
+            "(module (func (export \"main\") (result i32) i32.const 1))",
+        ),
+    ];
+    let engine = Engine::default();
+    for (name, text) in examples {
+        let bytes = wat::parse_str(text).unwrap_or_else(|error| panic!("{name}: WAT: {error}"));
+        assert!(
+            Module::new(&engine, &bytes[..]).is_ok(),
+            "{name}: should be valid core Wasm"
+        );
+        assert!(
+            matches!(decode(&bytes), Err(DecodeError::Unsupported)),
+            "{name}: expected the unsupported diagnostic"
+        );
+    }
+}
+
+#[test]
+fn mistyped_numeric_result_is_rejected_by_both_validators() {
+    // Valid binary framing, but not a valid module: the body returns the wrong type.
+    let bytes = module("i32", "i64.const 1");
+    assert!(Module::new(&Engine::default(), &bytes[..]).is_err());
+    assert!(matches!(decode(&bytes), Err(DecodeError::Invalid)));
+}
+
+#[test]
+fn valid_extra_locals_are_refused_by_the_explicit_subset_limit() {
+    // An otherwise routine function with one too many declared local slots.
+    let declarations = format!("(local {}) i32.const 1", vec!["i32"; 17].join(" "));
+    let bytes = module("i32", &declarations);
+    assert!(Module::new(&Engine::default(), &bytes[..]).is_ok());
+    assert!(matches!(decode(&bytes), Err(DecodeError::Limit)));
+}
+
+#[test]
+fn exact_grant_boundary_yields_before_charging_the_final_halt() {
+    let bytes = module("i32", "i32.const 4 i32.const 7 i32.add");
+    let program = decode(&bytes).expect("decode addition fixture");
+    let mut vm = Vm::new(&program, &[]).expect("prepare addition fixture");
+    // Constants, add, then Halt: the first three instructions do not return.
+    assert_eq!(terminal(vm.advance(3)), (3, None));
+    assert_eq!(terminal(vm.advance(0)), (0, None));
+    assert_eq!(terminal(vm.advance(1)), (1, Some(i32_result(11))));
+    assert_eq!(terminal(vm.advance(100)), (0, Some(i32_result(11))));
+}

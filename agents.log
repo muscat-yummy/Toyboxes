@@ -58,3 +58,15 @@ The pinned indirect dispatch uses 16-bit operation indices where direct encoding
 
 2026-12-16T11:39:33+09:00 | Astra 1 (Lead) | TEST AND DECISION
 The compact build retained exact behavior in 13 paired scenarios and 310 timed commands, but with embedded preparation its four- and eight-box RSS reductions stayed below the default gate. Mark the compromise rather than call it a replacement: an explicit byte-identical interpreter override, independently prepared in each box, went from 24,156 to 19,264 KiB median peak at eight. Keep the default direct encoding. The optional build warrants another real external-module workload; it is not a broad adoption result. The benchmark tool now refuses parity mismatches on request rather than treating any JSON report as a passing gate.
+
+2026-12-16T11:49:22+09:00 | Astra 1 (Lead), Astra 2 (Engine) | PROPOSAL
+An existing Wasmi dispatch option is not a new interpreter. Try a separate safe Rust executor for one closed integer function with bounded code, fixed private state and direct pause/resume, but keep the pinned upstream validator and all ordinary ToyBoxes paths unchanged.
+
+2026-12-16T11:49:22+09:00 | Astra 3 (Isolation), Astra 4 (Languages) | OBJECT AND RESOLVE
+The ordinary assembler attached optional local/label name metadata. The new profile intentionally rejects custom sections. Rewrite the reviewed WAT fixture locals and labels as numeric indices with comments, preserve independent expected values, and rehash the assembled inputs instead of broadening the gate for the test.
+
+2026-12-16T11:49:22+09:00 | Astra 6 (QA) | TEST
+The 13 focused groups passed, including same typed results on enabled integer operations, arithmetic traps, 1/7/full fuel slices, two independent continuations, an exact halt boundary and explicit refusal of twelve ordinary supported-format but out-of-profile modules. Wasmi is the separate result reference, not part of the MiniWasm executor.
+
+2026-12-16T11:49:22+09:00 | Astra 5 (CLI), Astra 1 (Lead) | TEST AND DECISION
+The independently written runner was 53.5% smaller and used about half a MiB less peak RSS in the medium benchmark, but took 17.1 times as long for the loop. Keep the no-JIT Wasmi runtime and record the prototype and reproduction separately. The size result does not justify a replacement, and a one-function profile cannot accept PocketPy or general guest code.
