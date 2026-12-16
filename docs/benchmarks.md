@@ -2,7 +2,8 @@
 
 These binaries predate the experimental connected SDK and portable archives.
 See the [batch benchmark](bench-batch.md) for 1, 2 and 4 guests on the
-later portable build.
+later portable build. For the separate fixed raw-Wasm workload and test-only
+phase decomposition, see [the mixed-batch study](wasm-phase-study.md).
 
 These results describe the 0.1.0-alpha.1 release profile on Debian 13,
 x86-64 GNU/Linux, Rust 1.100.1. The CLI ran as a non-root user with no

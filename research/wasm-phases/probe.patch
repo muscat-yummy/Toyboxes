@@ -1,0 +1,668 @@
+diff --git a/src/engine.rs b/src/engine.rs
+index 8d232bb..83aa4f4 100644
+--- a/src/engine.rs
++++ b/src/engine.rs
+@@ -289,6 +289,8 @@ struct PreparedModule {
+ 
+ impl PreparedModule {
+     fn compile(wasm: &[u8], profile: GuestProfile) -> Result<Self> {
++        #[cfg(test)]
++        let phase = crate::wasm_phase::span(crate::wasm_phase::Phase::Compile);
+         let mut config = Config::default();
+         config
+             .compilation_mode(CompilationMode::Eager)
+@@ -307,6 +309,8 @@ impl PreparedModule {
+         let module = Module::new(&engine, wasm).map_err(|err| {
+             Error::new("E_MODULE", format!("invalid or unsupported module: {err}"))
+         })?;
++        #[cfg(test)]
++        drop(phase);
+         let uses_host = check_module(&module, profile)?;
+         Ok(Self {
+             module,
+@@ -373,7 +377,11 @@ impl Machine {
+         } else {
+             profile
+         };
+-        Self::validate_input(spec, &wasm, &source, profile)?;
++        {
++            #[cfg(test)]
++            let _phase = crate::wasm_phase::span(crate::wasm_phase::Phase::Preflight);
++            Self::validate_input(spec, &wasm, &source, profile)?;
++        }
+         // Files and connected jobs always get an independent engine.
+         let prepared = PreparedModule::compile(&wasm, profile)?;
+         drop(wasm);
+@@ -442,6 +450,8 @@ impl Machine {
+         prepared: &PreparedModule,
+         #[cfg(feature = "connected-io")] endpoint: Option<Endpoint>,
+     ) -> Result<Self> {
++        #[cfg(test)]
++        let _phase = crate::wasm_phase::span(crate::wasm_phase::Phase::Instantiate);
+         let engine = prepared.module.engine();
+         let memory_cap = isolation::linear_memory_cap(spec);
+         let mut logs = Vec::new();
+@@ -703,8 +713,10 @@ fn schedule_inner(
+                 }
+                 let started = Instant::now();
+                 let step = machine.turn();
+-                let delay = (started.elapsed().saturating_mul(1000) / machine.millicores)
+-                    .max(GRANT_INTERVAL);
++                let active = started.elapsed();
++                let delay = (active.saturating_mul(1000) / machine.millicores).max(GRANT_INTERVAL);
++                #[cfg(test)]
++                crate::wasm_phase::record(crate::wasm_phase::Phase::Turn, active);
+                 let error = match step {
+                     Ok(false) => {
+                         // No catch-up turns. Starting another box does not reset this
+@@ -734,6 +746,8 @@ fn schedule_inner(
+         if let Some(deadline) = queue.iter().map(Scheduled::next_visit).min() {
+             let delay = deadline.saturating_duration_since(Instant::now());
+             if !delay.is_zero() {
++                #[cfg(test)]
++                let _phase = crate::wasm_phase::span(crate::wasm_phase::Phase::Sleep);
+                 thread::sleep(delay);
+             }
+         }
+diff --git a/src/language.rs b/src/language.rs
+index 93cd099..13a5c1c 100644
+--- a/src/language.rs
++++ b/src/language.rs
+@@ -22,10 +22,19 @@ pub(crate) enum Loaded {
+ pub(crate) fn load(spec: &Spec) -> Result<Loaded> {
+     let cap = module_cap(spec);
+     match spec.runtime {
+-        Runtime::Wasm => Ok(Loaded::Owned {
+-            wasm: read_capped(&spec.entry, cap)?,
+-            source: Vec::new(),
+-        }),
++        Runtime::Wasm => {
++            let wasm = {
++                #[cfg(test)]
++                let _phase = crate::wasm_phase::span(crate::wasm_phase::Phase::EntryRead);
++                read_capped(&spec.entry, cap)?
++            };
++            #[cfg(test)]
++            crate::wasm_phase::entry_bytes(wasm.len());
++            Ok(Loaded::Owned {
++                wasm,
++                source: Vec::new(),
++            })
++        }
+         Runtime::Python => {
+             let source = read_capped(&spec.entry, source_cap(spec))?;
+             if source.contains(&0) || std::str::from_utf8(&source).is_err() {
+diff --git a/src/lib.rs b/src/lib.rs
+index 1acbc53..6f6106b 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -11,6 +11,8 @@ mod managed;
+ pub mod net;
+ mod preflight;
+ mod session;
++#[cfg(test)]
++mod wasm_phase;
+ 
+ pub use api::*;
+ pub use managed::Managed;
+diff --git a/src/managed/mod.rs b/src/managed/mod.rs
+index 0eb625f..40ea66e 100644
+--- a/src/managed/mod.rs
++++ b/src/managed/mod.rs
+@@ -128,7 +128,11 @@ impl Managed {
+         if names.is_empty() {
+             return Err(Error::new("E_CONFIG", "empty batch"));
+         }
+-        let batch = self.transaction(true, |db| self.admit(db, names))?;
++        let batch = {
++            #[cfg(test)]
++            let _phase = crate::wasm_phase::span(crate::wasm_phase::Phase::Admission);
++            self.transaction(true, |db| self.admit(db, names))?
++        };
+         self.execute(batch)
+     }
+ 
+@@ -183,7 +187,12 @@ impl Managed {
+     }
+ 
+     fn execute(&self, mut batch: Batch) -> Result<Vec<Report>> {
+-        let jobs = match machines(&batch.specs) {
++        let prepared = {
++            #[cfg(test)]
++            let _phase = crate::wasm_phase::span(crate::wasm_phase::Phase::Preparation);
++            machines(&batch.specs)
++        };
++        let jobs = match prepared {
+             Ok(jobs) => jobs,
+             Err(error) => {
+                 self.finish_load_failure(&mut batch, &error)?;
+@@ -197,6 +206,8 @@ impl Managed {
+             .collect();
+         let mut failure = None;
+         let mut signal_error = None;
++        #[cfg(test)]
++        let phase = crate::wasm_phase::span(crate::wasm_phase::Phase::Schedule);
+         let reports = engine::schedule_managed(
+             jobs,
+             |name, _| {
+@@ -213,13 +224,22 @@ impl Managed {
+                 }
+             },
+             |round| {
+-                if let Err(error) = self.finish_round_with(round, &mut batch.locks, |db, report| {
+-                    self.finish(db, report)
+-                }) {
++                let result = {
++                    #[cfg(test)]
++                    let _phase = crate::wasm_phase::span(crate::wasm_phase::Phase::Completion);
++                    self.finish_round_with(round, &mut batch.locks, |db, report| {
++                        self.finish(db, report)
++                    })
++                };
++                #[cfg(test)]
++                crate::wasm_phase::completion_rows(round.len());
++                if let Err(error) = result {
+                     failure.get_or_insert(error);
+                 }
+             },
+         );
++        #[cfg(test)]
++        drop(phase);
+         if let Some(error) = failure.or(signal_error) {
+             return Err(error);
+         }
+@@ -332,3 +352,5 @@ impl Managed {
+ 
+ #[cfg(test)]
+ mod tests;
++#[cfg(test)]
++mod wasm_phase_test;
+diff --git a/src/managed/wasm_phase_test.rs b/src/managed/wasm_phase_test.rs
+new file mode 100644
+index 0000000..07d0273
+--- /dev/null
++++ b/src/managed/wasm_phase_test.rs
+@@ -0,0 +1,319 @@
++//! Local, ignored benchmark fixture. No probes or fixture paths in product builds.
++use super::Managed;
++use crate::wasm_phase::{Counter, Ledger, measure};
++use crate::{DEFAULT_FUEL, Limits, Report, Runtime, Spec};
++use serde::Serialize;
++use std::collections::BTreeMap;
++use std::fs::{self, File};
++use std::path::{Path, PathBuf};
++
++const RECEIPT_BYTES: u64 = 276;
++const RECEIPT_FUEL: u64 = 327;
++const STATION_BYTES: u64 = 33_218;
++const STATION_FUEL: u64 = 828_332;
++const STATION_LOG: &str = concat!(
++    "{\"count\":16128,\"sum_tenths\":537685,\"min_tenths\":-78,\"max_tenths\":165,",
++    "\"bins\":[5661,4067,3737,2663],\"weighted_tenths\":4427045701}\n",
++);
++const ZERO: Limits = Limits {
++    memory: 0,
++    storage: 0,
++    cpu: 0,
++};
++
++struct Scratch(PathBuf);
++
++impl Scratch {
++    fn new() -> Self {
++        let parent =
++            std::env::temp_dir().join(format!("toyboxes-wasm-phase-{}", std::process::id()));
++        fs::create_dir(&parent).expect("fresh benchmark scratch directory");
++        Self(parent)
++    }
++}
++
++impl Drop for Scratch {
++    fn drop(&mut self) {
++        let _ = fs::remove_dir_all(&self.0);
++    }
++}
++
++#[derive(Serialize, PartialEq, Eq, Debug)]
++struct ExpectedReport {
++    name: String,
++    fuel_used: u64,
++    logs: String,
++}
++
++struct Job {
++    spec: Spec,
++    expected: ExpectedReport,
++    entry_bytes: u64,
++}
++
++fn check_path(path: &Path, expected: u64) {
++    assert!(path.is_absolute(), "fixture path must be absolute");
++    let meta = fs::symlink_metadata(path).expect("fixture path available");
++    assert!(meta.is_file(), "fixture must be a regular file");
++    assert_eq!(meta.len(), expected, "unexpected fixture byte length");
++}
++
++fn job(fixture: &Path, ordinal: usize, receipt: bool) -> Job {
++    let kind = if receipt { "receipt" } else { "station" };
++    let name = format!("{kind}-{ordinal}");
++    let (logs, fuel_used, storage, env, entry_bytes) = if receipt {
++        let value = format!("batch-{:03}", 42 + ordinal);
++        assert_eq!(value.len(), 9);
++        (
++            value.clone(),
++            RECEIPT_FUEL,
++            4096,
++            BTreeMap::from([("BATCH".to_owned(), value)]),
++            RECEIPT_BYTES,
++        )
++    } else {
++        (
++            STATION_LOG.to_owned(),
++            STATION_FUEL,
++            0,
++            BTreeMap::new(),
++            STATION_BYTES,
++        )
++    };
++    Job {
++        spec: Spec {
++            name: name.clone(),
++            entry: fixture.to_owned(),
++            runtime: Runtime::Wasm,
++            limits: Limits {
++                memory: 8 << 20,
++                storage,
++                cpu: 250,
++            },
++            fuel: DEFAULT_FUEL,
++            env,
++            filesystem: receipt,
++        },
++        expected: ExpectedReport {
++            name,
++            fuel_used,
++            logs,
++        },
++        entry_bytes,
++    }
++}
++
++fn fixture_path(variable: &str, bytes: u64) -> PathBuf {
++    // The trusted timing driver stages the known fixtures and verifies
++    // their digests. Don't assemble or hash them in each timing child.
++    let path = PathBuf::from(std::env::var_os(variable).expect("pinned fixture path"));
++    check_path(&path, bytes);
++    path
++}
++
++fn plan(case: &str) -> Vec<Job> {
++    let receipt =
++        (case != "station1").then(|| fixture_path("TOYBOXES_WASM_PHASE_RECEIPT", RECEIPT_BYTES));
++    let station =
++        (case != "receipt1").then(|| fixture_path("TOYBOXES_WASM_PHASE_STATION", STATION_BYTES));
++    match case {
++        "receipt1" => vec![job(receipt.as_deref().unwrap(), 0, true)],
++        "station1" => vec![job(station.as_deref().unwrap(), 0, false)],
++        "mixed8" => (0..4)
++            .flat_map(|i| {
++                [
++                    job(receipt.as_deref().unwrap(), i, true),
++                    job(station.as_deref().unwrap(), i, false),
++                ]
++            })
++            .collect(),
++        _ => panic!("unknown Wasm phase fixture"),
++    }
++}
++
++fn verify_ledger(ledger: &Ledger, jobs: &[Job], enabled: bool) {
++    let first: [&Counter; 3] = [&ledger.admission, &ledger.preparation, &ledger.schedule];
++    let per_job: [&Counter; 4] = [
++        &ledger.entry_read,
++        &ledger.preflight,
++        &ledger.compile,
++        &ledger.instantiate,
++    ];
++    assert!(ledger.elapsed_ns > 0, "no enclosing clock measurement");
++    if !enabled {
++        for counter in first.into_iter().chain(per_job).chain([
++            &ledger.turn,
++            &ledger.completion,
++            &ledger.sleep,
++        ]) {
++            assert_eq!((counter.calls, counter.ns), (0, 0));
++        }
++        assert_eq!(
++            (
++                ledger.entry_bytes,
++                ledger.completion_rows,
++                ledger.preparation_residual_ns,
++                ledger.schedule_residual_ns,
++                ledger.foreground_residual_ns,
++            ),
++            (0, 0, 0, 0, 0)
++        );
++        return;
++    }
++    let count = jobs.len() as u64;
++    for counter in first {
++        assert_eq!(counter.calls, 1);
++    }
++    for counter in per_job {
++        assert_eq!(counter.calls, count);
++    }
++    let entry_bytes: u64 = jobs.iter().map(|job| job.entry_bytes).sum();
++    assert_eq!(ledger.entry_bytes, entry_bytes);
++    assert_eq!(ledger.completion_rows, count);
++    assert!((1..=count).contains(&ledger.completion.calls));
++    assert!(ledger.turn.calls >= count);
++    assert_eq!(
++        ledger.preparation.ns,
++        ledger.entry_read.ns
++            + ledger.preflight.ns
++            + ledger.compile.ns
++            + ledger.instantiate.ns
++            + ledger.preparation_residual_ns
++    );
++    assert_eq!(
++        ledger.schedule.ns,
++        ledger.turn.ns + ledger.completion.ns + ledger.sleep.ns + ledger.schedule_residual_ns
++    );
++    assert_eq!(
++        ledger.elapsed_ns,
++        ledger.admission.ns
++            + ledger.preparation.ns
++            + ledger.schedule.ns
++            + ledger.foreground_residual_ns
++    );
++}
++
++fn verify_run(
++    manager: &Managed,
++    jobs: &[Job],
++    capacity: Limits,
++    reports: Vec<Report>,
++) -> Vec<ExpectedReport> {
++    assert_eq!(reports.len(), jobs.len());
++    let mut observed: Vec<_> = reports
++        .into_iter()
++        .map(|report| {
++            assert!(report.error.is_none(), "unexpected guest error: {report:?}");
++            ExpectedReport {
++                name: report.name,
++                fuel_used: report.fuel_used,
++                logs: report.logs,
++            }
++        })
++        .collect();
++    observed.sort_unstable_by(|a, b| a.name.cmp(&b.name));
++    let mut expected: Vec<_> = jobs.iter().map(|job| &job.expected).collect();
++    expected.sort_unstable_by(|a, b| a.name.cmp(&b.name));
++    assert_eq!(observed.iter().collect::<Vec<_>>(), expected);
++
++    let stats = manager.stats().expect("read committed pool stats");
++    assert_eq!(stats.capacity, capacity);
++    assert_eq!(stats.used, ZERO);
++    assert_eq!(stats.running, 0);
++    let rows = manager.list().expect("read committed sandbox rows");
++    assert_eq!(rows.len(), jobs.len());
++    for job in jobs {
++        let sample = &job.expected;
++        let row = rows
++            .iter()
++            .find(|r| r.name == sample.name)
++            .expect("row persisted");
++        assert_eq!(row.runtime, Runtime::Wasm);
++        assert_eq!(row.entry, job.spec.entry);
++        assert_eq!(row.limits, job.spec.limits);
++        assert_eq!(row.state, "succeeded");
++        assert_eq!(row.fuel_used, sample.fuel_used);
++        assert!(row.error.is_none());
++        assert_eq!(manager.logs(&sample.name).unwrap(), sample.logs);
++        let lease = File::options()
++            .read(true)
++            .write(true)
++            .open(manager.sidecar(&sample.name, "lease"))
++            .expect("open released execution lease independently");
++        lease
++            .try_lock()
++            .expect("no execution owner still holds a lock");
++    }
++    observed
++}
++
++#[derive(Serialize)]
++struct Cycle {
++    ledger: Ledger,
++    report: Vec<ExpectedReport>,
++    released: bool,
++}
++
++fn cycle(
++    manager: &Managed,
++    jobs: &[Job],
++    names: &[String],
++    capacity: Limits,
++    enabled: bool,
++) -> Cycle {
++    let (reports, ledger) = measure(enabled, || manager.start(names));
++    let report = verify_run(
++        manager,
++        jobs,
++        capacity,
++        reports.expect("finite batch must succeed"),
++    );
++    verify_ledger(&ledger, jobs, enabled);
++    Cycle {
++        ledger,
++        report,
++        released: true,
++    }
++}
++
++#[test]
++#[ignore = "exact local raw Wasm measurement fixture"]
++fn wasm_phase_sample() {
++    let case = std::env::var("TOYBOXES_WASM_PHASE_CASE").expect("case must be specified");
++    assert!(matches!(case.as_str(), "receipt1" | "station1" | "mixed8"));
++    let probe = std::env::var("TOYBOXES_WASM_PHASE_PROBE").expect("probe mode must be specified");
++    assert!(matches!(probe.as_str(), "on" | "off"));
++    assert!(
++        std::env::var_os("TOYBOXES_PYTHON").is_none(),
++        "unexpected interpreter override"
++    );
++    let enabled = probe == "on";
++    let scratch = Scratch::new();
++    let jobs = plan(&case);
++    let capacity = jobs.iter().fold(ZERO, |cap, job| Limits {
++        memory: cap.memory + job.spec.limits.memory,
++        storage: cap.storage + job.spec.limits.storage,
++        cpu: cap.cpu + job.spec.limits.cpu,
++    });
++    let manager = Managed::new(scratch.0.join("pool"));
++    manager.init(capacity).expect("init isolated pool");
++    let names: Vec<_> = jobs.iter().map(|job| job.spec.name.clone()).collect();
++    for job in &jobs {
++        manager
++            .create(job.spec.clone())
++            .expect("register reviewed fixture");
++    }
++
++    let first = cycle(&manager, &jobs, &names, capacity, enabled);
++    let repeated = cycle(&manager, &jobs, &names, capacity, enabled);
++    assert_eq!(first.report, repeated.report);
++    let record = serde_json::json!({
++        "schema_version": 1,
++        "case": case,
++        "probe": probe,
++        "jobs": jobs.len(),
++        "first": first,
++        "repeated": repeated,
++    });
++    println!("TOYBOXES_WASM_PHASE {record}");
++}
+diff --git a/src/wasm_phase.rs b/src/wasm_phase.rs
+new file mode 100644
+index 0000000..51e7095
+--- /dev/null
++++ b/src/wasm_phase.rs
+@@ -0,0 +1,158 @@
++//! Disposable, test-only ledger for same-thread raw Wasm phase attribution.
++
++use serde::Serialize;
++use std::cell::RefCell;
++use std::time::{Duration, Instant};
++
++#[derive(Debug, Default, Serialize)]
++pub(crate) struct Counter {
++    pub(crate) calls: u64,
++    pub(crate) ns: u64,
++}
++
++#[derive(Debug, Default, Serialize)]
++pub(crate) struct Ledger {
++    pub(crate) elapsed_ns: u64,
++    pub(crate) admission: Counter,
++    pub(crate) preparation: Counter,
++    pub(crate) entry_read: Counter,
++    pub(crate) entry_bytes: u64,
++    pub(crate) preflight: Counter,
++    pub(crate) compile: Counter,
++    pub(crate) instantiate: Counter,
++    pub(crate) schedule: Counter,
++    pub(crate) turn: Counter,
++    pub(crate) completion: Counter,
++    pub(crate) completion_rows: u64,
++    pub(crate) sleep: Counter,
++    pub(crate) preparation_residual_ns: u64,
++    pub(crate) schedule_residual_ns: u64,
++    pub(crate) foreground_residual_ns: u64,
++}
++
++#[derive(Clone, Copy)]
++pub(crate) enum Phase {
++    Admission,
++    Preparation,
++    EntryRead,
++    Preflight,
++    Compile,
++    Instantiate,
++    Schedule,
++    Turn,
++    Completion,
++    Sleep,
++}
++
++thread_local! {
++    static LEDGER: RefCell<Option<Ledger>> = const { RefCell::new(None) };
++}
++
++pub(crate) struct Span(Phase, Option<Instant>);
++
++pub(crate) fn span(phase: Phase) -> Span {
++    Span(
++        phase,
++        LEDGER.with(|slot| slot.borrow().as_ref().map(|_| Instant::now())),
++    )
++}
++
++impl Drop for Span {
++    fn drop(&mut self) {
++        if let Some(start) = self.1 {
++            record(self.0, start.elapsed());
++        }
++    }
++}
++
++fn ns(elapsed: Duration) -> u64 {
++    u64::try_from(elapsed.as_nanos()).expect("test timer range")
++}
++
++pub(crate) fn record(phase: Phase, elapsed: Duration) {
++    LEDGER.with(|slot| {
++        let mut slot = slot.borrow_mut();
++        if let Some(ledger) = slot.as_mut() {
++            let cell = match phase {
++                Phase::Admission => &mut ledger.admission,
++                Phase::Preparation => &mut ledger.preparation,
++                Phase::EntryRead => &mut ledger.entry_read,
++                Phase::Preflight => &mut ledger.preflight,
++                Phase::Compile => &mut ledger.compile,
++                Phase::Instantiate => &mut ledger.instantiate,
++                Phase::Schedule => &mut ledger.schedule,
++                Phase::Turn => &mut ledger.turn,
++                Phase::Completion => &mut ledger.completion,
++                Phase::Sleep => &mut ledger.sleep,
++            };
++            cell.calls += 1;
++            cell.ns += ns(elapsed);
++        }
++    });
++}
++
++pub(crate) fn entry_bytes(bytes: usize) {
++    LEDGER.with(|slot| {
++        if let Some(ledger) = slot.borrow_mut().as_mut() {
++            ledger.entry_bytes += bytes as u64;
++        }
++    });
++}
++
++pub(crate) fn completion_rows(rows: usize) {
++    LEDGER.with(|slot| {
++        if let Some(ledger) = slot.borrow_mut().as_mut() {
++            ledger.completion_rows += rows as u64;
++        }
++    });
++}
++
++struct Clear;
++
++impl Drop for Clear {
++    fn drop(&mut self) {
++        LEDGER.with(|slot| {
++            *slot.borrow_mut() = None;
++        });
++    }
++}
++
++/// Time the same closure with the ledger active or inactive. Hooks in the
++/// inactive test binary still check for an active ledger; there is no product
++/// profiling API or output. Call this only around one synchronous start.
++pub(crate) fn measure<T>(enabled: bool, f: impl FnOnce() -> T) -> (T, Ledger) {
++    LEDGER.with(|slot| {
++        let mut slot = slot.borrow_mut();
++        assert!(slot.is_none(), "nested probe");
++        *slot = enabled.then(Ledger::default);
++    });
++    let _clear = Clear;
++    let start = Instant::now();
++    let result = f();
++    let elapsed_ns = ns(start.elapsed());
++    let mut ledger = LEDGER.with(|slot| slot.borrow_mut().take().unwrap_or_default());
++    ledger.elapsed_ns = elapsed_ns;
++    if enabled {
++        // Only subtract non-overlapping children of the same measured parent.
++        // Don't disguise timing/accounting inconsistencies as zero residuals.
++        ledger.preparation_residual_ns = ledger
++            .preparation
++            .ns
++            .checked_sub(
++                ledger.entry_read.ns
++                    + ledger.preflight.ns
++                    + ledger.compile.ns
++                    + ledger.instantiate.ns,
++            )
++            .expect("preparation stages exceed parent");
++        ledger.schedule_residual_ns = ledger
++            .schedule
++            .ns
++            .checked_sub(ledger.turn.ns + ledger.completion.ns + ledger.sleep.ns)
++            .expect("scheduler stages exceed parent");
++        ledger.foreground_residual_ns = elapsed_ns
++            .checked_sub(ledger.admission.ns + ledger.preparation.ns + ledger.schedule.ns)
++            .expect("foreground stages exceed envelope");
++    }
++    (result, ledger)
++}

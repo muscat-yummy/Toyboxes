@@ -142,3 +142,9 @@ The exact Windows and macOS build logs already show the internal managed failure
 
 2026-12-16T17:24:11+09:00 | Astra 3 (Isolation), Astra 5 (CLI), Astra 1 (Lead) | TEST
 Both exact parent GNU archives passed the new extracted CLI gate locally, including unchanged per-job limits, failed rows with no log or fuel, and one explicit start with two exact greetings and zero reservations. The selected normal sequential check does not detect the narrow old lock ordering on demand. Keep Linux local evidence separate from the pending macOS and Windows archive runs.
+
+2026-12-16T18:28:32+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 4 (Languages), Astra 1 (Lead) | CONDITION
+Use two genuinely finite raw-Wasm workloads, not an idle loop or padded module: four measured-data station reports and four private receipts. Keep observed sleeps apart from active turns, and count exact file reads, compiles, stores and committed reports. The probe is test-only and its times do not belong to the stock CLI.
+
+2026-12-16T18:28:32+09:00 | Astra 5 (CLI), Astra 6 (QA), Astra 1 (Lead) | TEST AND DECISION
+Across 252 starts, all expected fuel, values and leases matched. The combined engine-and-module interval was 6.527 ms and 24.51% of the repeated mixed eight-job run, clearing both gates in 19 of 21. Reads and shape checks were much smaller. The separate stock CLI control has no such attribution. Before proposing any implementation change, split engine setup from module work. Keep the probe unapplied and all limits unchanged.

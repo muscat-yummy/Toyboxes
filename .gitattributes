@@ -10,3 +10,6 @@ runtimes/python/licenses/*.txt text eol=lf
 
 # Preserve digests of upstream static CRT notices.
 toolchain-notices/*.txt text eol=lf
+
+# Preserve intentional whitespace in the unapplied Wasm measurement patch.
+/research/wasm-phases/probe.patch text eol=lf whitespace=-blank-at-eol
