@@ -148,3 +148,9 @@ Use two genuinely finite raw-Wasm workloads, not an idle loop or padded module: 
 
 2026-12-16T18:28:32+09:00 | Astra 5 (CLI), Astra 6 (QA), Astra 1 (Lead) | TEST AND DECISION
 Across 252 starts, all expected fuel, values and leases matched. The combined engine-and-module interval was 6.527 ms and 24.51% of the repeated mixed eight-job run, clearing both gates in 19 of 21. Reads and shape checks were much smaller. The separate stock CLI control has no such attribution. Before proposing any implementation change, split engine setup from module work. Keep the probe unapplied and all limits unchanged.
+
+2026-12-16T20:11:49+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 5 (CLI), Astra 6 (QA), Astra 1 (Lead) | TEST AND DECISION
+Selective registration of already-validated imports passed functional and ownership tests, but the timed series stopped on an invalid OS measurement receipt and produced no complete dataset. A short untimed receipt check did not reproduce it. Do not claim runtime speed or promote that patch.
+
+2026-12-16T20:11:49+09:00 | Astra 4 (Languages), Astra 3 (Isolation), Astra 1 (Lead) | TEST AND DECISION
+Try a practical speedup using the same stock binary instead: one foreground start for eight independent jobs, compared with eight sequential starts from the same inactive catalog. All 336 reports matched along with fuel, stored outputs and returned reservations. The one command was faster in 21/21 pairs, with medians 72.940 to 16.101 ms. Recommend it only when the jobs are independent and simultaneous reservations fit; it is not a faster engine or a provider measurement.

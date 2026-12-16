@@ -1,0 +1,314 @@
+{
+  "all_reports_and_ledgers_verified": true,
+  "cloned_seed_catalog_sha256": "126ecca70a85e1ecbfa8e964f019fb8d313550004bfa55d2c914d9872428cba7",
+  "expected_per_job": [
+    {
+      "error": null,
+      "fuel_used": 327,
+      "logs": "batch-042",
+      "name": "receipt-0"
+    },
+    {
+      "error": null,
+      "fuel_used": 828332,
+      "logs": "{\"count\":16128,\"sum_tenths\":537685,\"min_tenths\":-78,\"max_tenths\":165,\"bins\":[5661,4067,3737,2663],\"weighted_tenths\":4427045701}\n",
+      "name": "station-0"
+    },
+    {
+      "error": null,
+      "fuel_used": 327,
+      "logs": "batch-043",
+      "name": "receipt-1"
+    },
+    {
+      "error": null,
+      "fuel_used": 828332,
+      "logs": "{\"count\":16128,\"sum_tenths\":537685,\"min_tenths\":-78,\"max_tenths\":165,\"bins\":[5661,4067,3737,2663],\"weighted_tenths\":4427045701}\n",
+      "name": "station-1"
+    },
+    {
+      "error": null,
+      "fuel_used": 327,
+      "logs": "batch-044",
+      "name": "receipt-2"
+    },
+    {
+      "error": null,
+      "fuel_used": 828332,
+      "logs": "{\"count\":16128,\"sum_tenths\":537685,\"min_tenths\":-78,\"max_tenths\":165,\"bins\":[5661,4067,3737,2663],\"weighted_tenths\":4427045701}\n",
+      "name": "station-2"
+    },
+    {
+      "error": null,
+      "fuel_used": 327,
+      "logs": "batch-045",
+      "name": "receipt-3"
+    },
+    {
+      "error": null,
+      "fuel_used": 828332,
+      "logs": "{\"count\":16128,\"sum_tenths\":537685,\"min_tenths\":-78,\"max_tenths\":165,\"bins\":[5661,4067,3737,2663],\"weighted_tenths\":4427045701}\n",
+      "name": "station-3"
+    }
+  ],
+  "host": {
+    "kernel": "6.18.64",
+    "machine": "x86_64",
+    "system": "Linux"
+  },
+  "inputs": {
+    "binary": {
+      "bytes": 1949384,
+      "sha256": "3a66f9a46e4c94d0ffb39d9d701ea8f133ac8641b27e8e1b4a0d3e093e4c3a34"
+    },
+    "receipt": {
+      "bytes": 276,
+      "sha256": "23fdc1bc97843caf42b86b9cd3ee9c26afbfc4168d99ff86a4acaa5d22a1b042"
+    },
+    "station": {
+      "bytes": 33218,
+      "sha256": "973e1ce37026ae372f97b85d60b995560db685a86189279e0fe102ffab39b5ab"
+    }
+  },
+  "limits": {
+    "address_space_mib_per_child": 128,
+    "cpu_millicores_per_guest": 250,
+    "fuel_budget_per_guest": 100000000,
+    "logical_guest_memory_mib": 8,
+    "receipt_storage_bytes": 4096,
+    "station_storage_bytes": 0
+  },
+  "pool_capacity": {
+    "cpu": 2000,
+    "memory": 67108864,
+    "storage": 16384
+  },
+  "preregistration_sha256": "1a301dcb0c49a1cfdfb0e41d2d08a0a574ecfe22c9689e55b987e3822b444987",
+  "runtime_revision": "08d7479e7906ebfe9cffbd76e66e4942b88de1ec",
+  "samples": [
+    {
+      "batch_ns": 15909658,
+      "order": [
+        "sequential",
+        "batch"
+      ],
+      "pair": 1,
+      "sequential_ns": 73524134
+    },
+    {
+      "batch_ns": 16554033,
+      "order": [
+        "batch",
+        "sequential"
+      ],
+      "pair": 2,
+      "sequential_ns": 78992698
+    },
+    {
+      "batch_ns": 15997858,
+      "order": [
+        "sequential",
+        "batch"
+      ],
+      "pair": 3,
+      "sequential_ns": 75453446
+    },
+    {
+      "batch_ns": 19110499,
+      "order": [
+        "batch",
+        "sequential"
+      ],
+      "pair": 4,
+      "sequential_ns": 80250853
+    },
+    {
+      "batch_ns": 16000754,
+      "order": [
+        "sequential",
+        "batch"
+      ],
+      "pair": 5,
+      "sequential_ns": 71584222
+    },
+    {
+      "batch_ns": 16258406,
+      "order": [
+        "batch",
+        "sequential"
+      ],
+      "pair": 6,
+      "sequential_ns": 73264543
+    },
+    {
+      "batch_ns": 16041596,
+      "order": [
+        "sequential",
+        "batch"
+      ],
+      "pair": 7,
+      "sequential_ns": 73759906
+    },
+    {
+      "batch_ns": 15988501,
+      "order": [
+        "batch",
+        "sequential"
+      ],
+      "pair": 8,
+      "sequential_ns": 73161003
+    },
+    {
+      "batch_ns": 16311645,
+      "order": [
+        "sequential",
+        "batch"
+      ],
+      "pair": 9,
+      "sequential_ns": 71027940
+    },
+    {
+      "batch_ns": 17038742,
+      "order": [
+        "batch",
+        "sequential"
+      ],
+      "pair": 10,
+      "sequential_ns": 72341127
+    },
+    {
+      "batch_ns": 15821491,
+      "order": [
+        "sequential",
+        "batch"
+      ],
+      "pair": 11,
+      "sequential_ns": 72821772
+    },
+    {
+      "batch_ns": 16046138,
+      "order": [
+        "batch",
+        "sequential"
+      ],
+      "pair": 12,
+      "sequential_ns": 71485421
+    },
+    {
+      "batch_ns": 16171230,
+      "order": [
+        "sequential",
+        "batch"
+      ],
+      "pair": 13,
+      "sequential_ns": 75340582
+    },
+    {
+      "batch_ns": 15782177,
+      "order": [
+        "batch",
+        "sequential"
+      ],
+      "pair": 14,
+      "sequential_ns": 72275341
+    },
+    {
+      "batch_ns": 16617965,
+      "order": [
+        "sequential",
+        "batch"
+      ],
+      "pair": 15,
+      "sequential_ns": 113271140
+    },
+    {
+      "batch_ns": 16217490,
+      "order": [
+        "batch",
+        "sequential"
+      ],
+      "pair": 16,
+      "sequential_ns": 73602973
+    },
+    {
+      "batch_ns": 16100579,
+      "order": [
+        "sequential",
+        "batch"
+      ],
+      "pair": 17,
+      "sequential_ns": 72940438
+    },
+    {
+      "batch_ns": 16062232,
+      "order": [
+        "batch",
+        "sequential"
+      ],
+      "pair": 18,
+      "sequential_ns": 72370716
+    },
+    {
+      "batch_ns": 16052790,
+      "order": [
+        "sequential",
+        "batch"
+      ],
+      "pair": 19,
+      "sequential_ns": 71859747
+    },
+    {
+      "batch_ns": 16504791,
+      "order": [
+        "batch",
+        "sequential"
+      ],
+      "pair": 20,
+      "sequential_ns": 71603643
+    },
+    {
+      "batch_ns": 16354906,
+      "order": [
+        "sequential",
+        "batch"
+      ],
+      "pair": 21,
+      "sequential_ns": 71705364
+    }
+  ],
+  "schema_version": 1,
+  "scope": "one stock CLI; mixed8 sequential vs batch; end-to-end monotonic wall only",
+  "summary": {
+    "batch_faster_pairs": 21,
+    "batch_ns": {
+      "max": 19110499,
+      "min": 15782177,
+      "p50": 16100579,
+      "p95_nearest_rank": 17038742
+    },
+    "gate": {
+      "passes": true,
+      "threshold_batch_faster_pairs": 17,
+      "threshold_median_saved_ns": 10000000,
+      "threshold_median_saved_percent": 20
+    },
+    "paired_saved_ns": {
+      "max": 96653175,
+      "min": 54716295,
+      "p50": 57000281,
+      "p95_nearest_rank": 62438665
+    },
+    "paired_saved_percent": {
+      "max": 85.32903880017452,
+      "min": 76.18654720093754,
+      "p50": 77.92640208713856,
+      "p95_nearest_rank": 79.0435908392444
+    },
+    "sequential_ns": {
+      "max": 113271140,
+      "min": 71027940,
+      "p50": 72940438,
+      "p95_nearest_rank": 80250853
+    }
+  }
+}
