@@ -127,6 +127,7 @@ arbitrary manifests as guest data.
 | Command | Effect |
 | --- | --- |
 | `init [--memory 128MiB] [--storage 8MiB] [--cpu 1core]` | Use a new or empty dedicated directory. Existing pools are never overwritten. CPU capacity is 1 to 64000 millicores. |
+| `doctor` | Report runtime selection and pool metadata without loading a guest, opening state, or recovering leases. |
 | `check-config FILE.toybox` | Check settings and entry file metadata only. No module validation, code execution or state access. |
 | `create FILE.toybox` | Save a validated settings snapshot and absolute entry path. Does not copy or compile the guest. |
 | `start NAME [NAME...]` | Admit all listed guests as one batch and run them in the foreground. |
@@ -175,6 +176,39 @@ States: `created`, `running`, `stopping`, `succeeded`, `failed`, `stopped`,
 `interrupted`. A later catalog operation can recover an interrupted owner
 when its OS lease is free. Re-check `list` after a stop request. Status
 and logs are snapshots, not progress streams.
+
+## Read-only diagnostics
+
+Run `toyboxes doctor` for an explanation of the selected runtime and pool.
+Use `toyboxes doctor --json` to read stable diagnostic values from the
+JSON response. A successful diagnostic means the report was produced, not
+that the pool is usable or that a guest has been tested.
+
+- **Wasm** is built in. The diagnostic does not validate a module or start it.
+- **Python** distinguishes the embedded guest from Slim with no override.
+  An empty or relative `TOYBOXES_PYTHON` is invalid. Unset it to select
+  the embedded guest when available; otherwise use an absolute path to a
+  reviewed [offline Python pack](docs/python-pack.md). An absolute override is
+  **unverified**, not necessarily missing or broken: the diagnostic does not
+  inspect that path, check its checksum or load the file. Normal execution
+  checks the override and never silently falls back to either an embedded
+  guest or system Python.
+- **Pool** reports whether it used the default home or an explicit override.
+  `absent` means the selected home or catalog was not found. Check that this
+  is the intended home before using `toyboxes init` in a new or empty dedicated
+  directory. `present_unverified` means only that catalog file metadata looked
+  plausible. It does not check contents, locks or configured capacity.
+  `unusable` means the home or catalog failed a metadata check, or the
+  metadata was inaccessible. `not_checked` means the override was empty;
+  unset it or set it to your intended local home.
+
+The diagnostic never prints local paths, environment values, registrations
+or logs. It does not open the pool catalog, acquire locks, recover leases,
+write files, measure OS limits or test remote availability. Use a trusted,
+private, local pool home as with other commands. To check a manifest without
+running it, use `toyboxes check-config FILE.toybox`. For actual configured
+capacity and live reservations, explicitly run `toyboxes stats`; like other
+normal pool operations, it can recover abandoned leases.
 
 ## Manifest
 
@@ -249,8 +283,25 @@ termination or a broken output stream may prevent a response.
 | `create`, `stop`, `remove` | `{action,name}` |
 | `init` | `{memory,storage,cpu}` in bytes, bytes and millicores |
 | `stats` | `{capacity,used,running}`; both capacity and used have the init shape |
+| `doctor` | Versioned, path-free diagnosis; see below. |
 | `list` | Array of `{name,entry,runtime,limits,state,fuel_used,error}` |
 | `check-config`, `logs`, `--help`, `--version` | String |
+
+### Doctor JSON v1
+
+This is a separate report; diagnostic states do not change the normal
+success envelope or exit status.
+
+| Field in `data` | Type or values |
+| --- | --- |
+| `schema_version` | Integer `1` |
+| `version` | ToyBoxes version string |
+| `wasm.mode` | `builtin` |
+| `python.embedded` | Boolean: the build includes the interpreter |
+| `python.override_state` | `unset`, `empty`, `relative`, `absolute_unverified` |
+| `python.selected` | `embedded`, `unavailable`, `override_invalid`, `override_unverified` |
+| `pool.home_source` | `default`, `override`, `empty_override` |
+| `pool.status` | `absent`, `present_unverified`, `unusable`, `not_checked` |
 
 The log limit is 64 KiB of guest bytes before lossy UTF-8 conversion.
 Human output escapes control characters except newline and tab. Treat
