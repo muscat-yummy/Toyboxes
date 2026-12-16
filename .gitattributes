@@ -1,4 +1,5 @@
 # Preserve the bytes recorded in the guest digest manifest on every host.
+/LICENSE text eol=lf
 runtimes/python/*.c text eol=lf
 runtimes/python/*.py text eol=lf
 runtimes/python/SHA256SUMS text eol=lf

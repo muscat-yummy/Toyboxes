@@ -4,7 +4,9 @@ Use a ToyBoxes binary archive if one is available for your platform.
 Running the CLI and its included guests does not require Cargo, Rust,
 host Python, a service, an administrator account, or an internet
 connection. A compatible OS is required. The dynamic archives depend on
-system libraries; the static Slim archive does not need a shared C runtime.
+system libraries; the static Slim archive does not need a shared C runtime. The optional
+[detached PocketPy pack](python-pack.md) can be selected explicitly on
+these Slim builds without changing the executable.
 Use the [acceptance map](acceptance.md#verified-checkpoints) to find the
 specific hosted workflow results. Workflow artifacts are time-limited and
 are not signed releases.

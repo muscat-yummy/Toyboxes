@@ -114,7 +114,9 @@ are neither process-memory guarantees nor whole-service benchmarks.
   [benchmarks](benchmarks.md) before sizing a host. A 32 MiB manifest on a
   larger machine is not proof of operation on a 32 MiB host.
 - `cargo build --release --locked --no-default-features` omits the embedded
-  interpreter. The operator can set `TOYBOXES_PYTHON` to the absolute path
+  interpreter. The reviewed [detached PocketPy pack](python-pack.md)
+  packages that existing option for offline use. The operator can set
+  `TOYBOXES_PYTHON` to the absolute path
   of a reviewed guest, e.g. `runtimes/python/pocketpy.wasm` resolved against
   this checkout. This is a **host-side override** even in the default build.
   An invalid override fails rather than falling back. The guest receives the
