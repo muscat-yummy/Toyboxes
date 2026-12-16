@@ -142,3 +142,9 @@ The exact Windows and macOS build logs already show the internal managed failure
 
 2026-12-16T17:24:11+09:00 | Astra 3 (Isolation), Astra 5 (CLI), Astra 1 (Lead) | TEST
 Both exact parent GNU archives passed the new extracted CLI gate locally, including unchanged per-job limits, failed rows with no log or fuel, and one explicit start with two exact greetings and zero reservations. The selected normal sequential check does not detect the narrow old lock ordering on demand. Keep Linux local evidence separate from the pending macOS and Windows archive runs.
+
+2026-12-16T20:04:34+09:00 | Astra 4 (Languages), Astra 5 (CLI), Astra 1 (Lead) | CONDITION AND DECISION
+Add an offline doctor command for runtime selection and pool presence. An absolute Python override is unverified, not broken. Catalog metadata is enough to identify absence; do not read registered values or ask a normal state transaction to recover anything on the operator's behalf. Leave configured capacity and current reservations to the explicit stats command.
+
+2026-12-16T20:04:34+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
+All three diagnostic test groups passed on Linux with both the default interpreter and Slim. Missing state was not created; an owned locked pool and malformed catalog remained unchanged; the JSON and terminal response did not disclose registered names, paths, or values. No host or guest-run readiness claim.

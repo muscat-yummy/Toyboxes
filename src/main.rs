@@ -1,4 +1,6 @@
 #![forbid(unsafe_code)]
+mod doctor;
+
 use serde::Serialize;
 use std::env;
 use std::io::{self, Write};
@@ -12,6 +14,7 @@ ToyBoxes - run a guest locally
   toyboxes run FILE [--memory 64MiB] [--storage 1MiB] [--cpu 0.25core] [--fuel N]
   toyboxes init [--memory 128MiB] [--storage 8MiB] [--cpu 1core]
   toyboxes check-config FILE.toybox  (settings and file path only)
+  toyboxes doctor  (local configuration summary; no guest runs)
   toyboxes create FILE.toybox
   toyboxes start NAME [NAME...]
   toyboxes stop NAME
@@ -35,6 +38,7 @@ enum Output {
     List(Vec<Record>),
     Stats(Stats),
     Reports(Vec<Report>),
+    Doctor(doctor::Diagnosis),
 }
 
 #[derive(Serialize)]
@@ -65,6 +69,7 @@ impl Output {
     fn print(&self, out: &mut impl Write) -> io::Result<()> {
         match self {
             Self::Text(text) => plain(out, text)?,
+            Self::Doctor(diagnosis) => diagnosis.print(out)?,
             Self::Action { action, name } => writeln!(out, "{action}: {name}")?,
             Self::Pool(limits) => writeln!(
                 out,
@@ -159,6 +164,8 @@ fn execute(args: &[String]) -> Result<Output> {
     match (command.as_str(), rest) {
         ("help" | "-h" | "--help", []) => return Ok(Output::Text(HELP.into())),
         ("-V" | "--version", []) => return Ok(Output::Text(env!("CARGO_PKG_VERSION").into())),
+        ("doctor", []) => return Ok(Output::Doctor(doctor::Diagnosis::collect())),
+        ("doctor", _) => return Err(usage("doctor takes no arguments")),
         ("check-config", [file]) => {
             config::load(Path::new(file))?;
             return Ok(Output::Text("Configuration valid; guest not loaded".into()));

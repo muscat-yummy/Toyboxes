@@ -182,6 +182,39 @@ pub(super) fn write_atomic(path: &Path, content: &[u8]) -> Result<()> {
 }
 
 impl Managed {
+    /// Inspect metadata for an operator-selected, trusted local pool.
+    ///
+    /// This does not open the catalog or sidecars, lock anything, inspect
+    /// registered jobs, recover leases, or certify that the pool is usable.
+    pub fn doctor_pool_status(&self) -> &'static str {
+        let home = match fs::symlink_metadata(&self.home) {
+            Ok(home) => home,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return "absent",
+            Err(_) => return "unusable",
+        };
+        if !home.is_dir() {
+            return "unusable";
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if home.permissions().mode() & 0o022 != 0 {
+                return "unusable";
+            }
+        }
+        match fs::symlink_metadata(self.home.join("pool.json")) {
+            Ok(catalog)
+                if catalog.is_file()
+                    && catalog.len() > 0
+                    && catalog.len() <= MAX_CATALOG as u64 =>
+            {
+                "present_unverified"
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => "absent",
+            _ => "unusable",
+        }
+    }
+
     fn guard(&self, initializing: bool) -> Result<File> {
         let metadata = fs::symlink_metadata(&self.home).map_err(|e| {
             if e.kind() == io::ErrorKind::NotFound {
