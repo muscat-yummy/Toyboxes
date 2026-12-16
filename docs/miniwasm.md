@@ -107,8 +107,12 @@ ToyBoxes scheduler, network features or managed pool.
 
 ## Result: keep Wasmi for the ToyBoxes runtime
 
-Exact stripped GNU Linux x86-64 release examples, Rust 1.100.1, the
-repository's release profile and locked dependencies:
+These measurements describe the original benchmark executables below.
+The subsequent Rust 1.90 compatibility fix changes the MiniWasm binary;
+its performance was not remeasured.
+
+Stripped GNU Linux x86-64 release examples, Rust 1.100.1, the repository's
+release profile and locked dependencies:
 
 | Runner | Bytes | SHA-256 |
 | --- | ---: | --- |

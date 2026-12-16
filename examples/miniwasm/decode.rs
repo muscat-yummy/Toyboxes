@@ -169,7 +169,7 @@ fn lower_body(body: FunctionBody<'_>, sig: &mut Signature) -> Result<Vec<Op>> {
                 patch_end(&mut ops, labels[depth], pc)?;
                 Op::End
             }
-            branch @ (Operator::Br { relative_depth } | Operator::BrIf { relative_depth }) => {
+            ref branch @ (Operator::Br { relative_depth } | Operator::BrIf { relative_depth }) => {
                 if relative_depth > depth as u32 {
                     return Err(DecodeError::Invalid);
                 }
