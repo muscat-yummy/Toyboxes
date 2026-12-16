@@ -160,3 +160,9 @@ Do not add a read-only live admission preview: normal catalog transactions can r
 
 2026-12-16T22:22:00+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
 Both new native tests passed in Default and Slim. With two ordinary absent fixtures, the message named the first failure in request order, then the next after the first was restored. No guest reports, fuel or logs; all reservations returned. Explicit retry after restoring both produced the three exact greetings. Capacity and busy refusals kept priority and one-shot errors stayed unchanged. Nine existing CLI tests, one hosting test and twelve managed tests passed on Linux.
+
+2026-12-17T00:24:45+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 4 (Languages), Astra 1 (Lead) | CONDITION AND DECISION
+Measure actual human CLI report output separately from engine preparation and JSON. Write contiguous unchanged UTF-8 spans, keep the same escapes and final newline, and require exact successful bytes. Use a finite, meaningful station export, not larger grants or padding. Distinguish fewer Write operations from system calls or a runtime speed claim.
+
+2026-12-17T00:24:45+09:00 | Astra 6 (QA), Astra 5 (CLI), Astra 3 (Isolation), Astra 1 (Lead) | TEST AND DECISION
+Exact UTF-8 and control cases, short writes, I/O failure and CLI output passed. Across 246 exact child results, the station human command wall median went from 3.918 to 2.484 ms; paired CPU savings were at least 1.379 ms at the median. Retain both unavailable CPU receipts, use the predeclared conservative bounds, and require the greeting, JSON and RSS guards; all passed. Accept only the scoped plain-CLI improvement, not a new engine or release.

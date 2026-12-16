@@ -1,0 +1,34 @@
+{
+  "baseline": {
+    "bytes": 1960832,
+    "commit": "a8dbdbdb2547ce5e55a8ad995174d4fb573534cc",
+    "fresh_binary_artifact": true,
+    "sha256": "3d44aff2404bb76632c863b92919962648689b3e84709fb3e3430d9aa5571bec"
+  },
+  "candidate": {
+    "bytes": 1960840,
+    "changed_main_sha256": "a9465ecc0181014acb3993f40630ab7966966471428d7359c110b55b6439088e",
+    "fresh_binary_artifact": true,
+    "review_parent": "04c1011081bc0a1dcd077896f5c360cd15cc5f05",
+    "sha256": "fa904723d8013a45dfed47b0e9ac2ebd078f5b150ba12ee5eba0e770caf0f9d5"
+  },
+  "flags": [
+    "--offline",
+    "--locked",
+    "--no-default-features",
+    "--release",
+    "--target",
+    "x86_64-unknown-linux-gnu",
+    "--bin",
+    "toyboxes"
+  ],
+  "incremental": false,
+  "rustc": {
+    "commit": "20ddd01716a87c0fcf06ae4752d85a4abc15bcdf",
+    "version": "1.100.1"
+  },
+  "schema_version": 1,
+  "scope": "Private build identity; no guest, CLI, or performance execution.",
+  "source_tree": "ac50538776a2cac6be17bc53a49375deb7258d3d",
+  "target": "x86_64-unknown-linux-gnu"
+}

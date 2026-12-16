@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 mod doctor;
 mod manifest_details;
+#[cfg(test)]
+mod plain_tests;
 
 use serde::Serialize;
 use std::env;
@@ -54,12 +56,19 @@ struct Envelope<'a> {
 
 // Do not pass guest escape sequences or cursor movement commands to a terminal.
 fn plain(out: &mut impl Write, text: &str) -> io::Result<()> {
-    for c in text.chars() {
+    let bytes = text.as_bytes();
+    let mut start = 0;
+    for (index, c) in text.char_indices() {
         if c.is_control() && !matches!(c, '\n' | '\t') {
+            if start < index {
+                out.write_all(&bytes[start..index])?;
+            }
             write!(out, "{}", c.escape_default())?;
-        } else {
-            write!(out, "{c}")?;
+            start = index + c.len_utf8();
         }
+    }
+    if start < bytes.len() {
+        out.write_all(&bytes[start..])?;
     }
     if !text.is_empty() && !text.ends_with('\n') {
         writeln!(out)?;
