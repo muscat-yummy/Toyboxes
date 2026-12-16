@@ -1,0 +1,37 @@
+{
+  "baseline": {
+    "bytes": 370569,
+    "flag": "-Os",
+    "matches_frozen": true,
+    "recipe_sha256": "c7a89d424a491782c2eece8b533024f2f04f1d6ba37622acbdc3e888b0705ed5",
+    "sha256": "f2035cbd670cee38d5d9e85f3606c45ca972acb35233bd6ae90dc67c5a46ff1c"
+  },
+  "builder": {
+    "host": "Linux x86_64",
+    "python": "3.12.16"
+  },
+  "candidate": {
+    "byte_identical_builds": 2,
+    "bytes": 407168,
+    "flag": "-O2",
+    "recipe_sha256": "5fc7cc7805a0c47e4aa0e80a53f5967db962e37099df59f531e03688a3adfed3",
+    "sha256": "3b2c4d6946bfd4c211f0fca660b4b0fc27c191ea588c85ae410c5256dda0dfde"
+  },
+  "pocketpy": {
+    "archive_sha256": "077a6df5d9adc5bdcb1f1f59f9e5910ee2d1b16ab62816f58b1d152baaa20287",
+    "version": "2.2.1"
+  },
+  "recipe_inputs": {
+    "csv.py": "44f8b78a3ff3b7209071962236980f423efc414d070b99360f981eb4892f270f",
+    "deny.c": "1303d28e5aba8f1fad696a042b525c52d6800a1b5d871fe5bca86d542e675c86",
+    "guest.c": "32cc000b85a253beadb9499a35fa3ce6816abf8d940498cafe529330d7e69cab",
+    "rebuild.py": "c7a89d424a491782c2eece8b533024f2f04f1d6ba37622acbdc3e888b0705ed5"
+  },
+  "runtime_inventory_sha256": "22f3b83877e41a131d70ed67888601336f5c64253abf13bd3ca1a0b5dd1338d8",
+  "verified_runtime_entries": 15,
+  "wasi_sdk": {
+    "archive_sha256": "92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72",
+    "target": "x86_64-linux",
+    "version": "35.0"
+  }
+}

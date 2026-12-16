@@ -127,3 +127,9 @@ An explicit interpreter override could change the transform, so this example ref
 
 2026-12-16T12:51:55+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST AND DECISION
 The local example returned exact summaries in four cases, including 4,096 bytes of valid UTF-8. Eighteen other requests failed without publishing or changing the existing destination. A conflicting ambient CSV value did not replace the explicit input. In one normal overlapping pair, exactly one writer published and the complete output matched its request. Keep this as a source SDK example, with no new capability, daemons or automatic retries.
+
+2026-12-16T13:17:04+09:00 | Astra 4 (Languages), Astra 2 (Engine), Astra 3 (Isolation) | CONDITION AND TEST
+Check the compiler flag separately from the CSV algorithm. Rebuild the original guest byte-for-byte, then require two identical fresh candidates with only the optimization flag changed. The five typed imports, bounds, original CSV and twelve bundled Python source strings all remained the same. A larger translated code section is not a measurement of process memory.
+
+2026-12-16T13:17:04+09:00 | Astra 6 (QA), Astra 5 (CLI), Astra 1 (Lead) | TEST AND DECISION
+Both guests agree on normal outputs and denial cases, but the two shipped reports take more fuel and longer cold-process wall under the same limit with -O2. The compressed guest also grew. Keep the current -Os guest and Pack 1. Retain the reproducible flag comparison as a no-go, without asking a larger allocation to make it look favorable.
