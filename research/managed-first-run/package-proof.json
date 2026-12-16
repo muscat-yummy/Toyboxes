@@ -1,0 +1,27 @@
+{
+  "source_commit": "04c1011081bc0a1dcd077896f5c360cd15cc5f05",
+  "run_id": 49806884714,
+  "job_id": 153454681295,
+  "artifact_id": 17005291069,
+  "artifact_bytes": 8036025,
+  "artifact_sha256": "5cfcbb16f67b76433bba5d114c8eb7336dd20bddcb33010d40386fe24e818c33",
+  "inner": {
+    "name": "ToyBoxes-0.1.0-alpha.1-x86_64-unknown-linux-gnu-slim.zip",
+    "bytes": 3827862,
+    "sha256": "1d2bf89acb6ffe446cb6f71e195ba078694f5c940de0a7784690d162e34553d2"
+  },
+  "executable": {
+    "bytes": 1956736,
+    "sha256": "aeee2518f764928e88020b8150f1fee5f2b59513dd765b0c457885967fe8b9ee",
+    "dynamic_dependencies": [
+      "libgcc_s.so.1",
+      "libc.so.6"
+    ]
+  },
+  "fixtures": {
+    "hello.wasm": "a62bd9bea6a738f741876f9ef579574e5d63cdcc82ae638a84e4b494e9e0eba5",
+    "receipt.wasm": "23fdc1bc97843caf42b86b9cd3ee9c26afbfc4168d99ff86a4acaa5d22a1b042",
+    "hello.toybox": "b704703a1558a951cf6cee8d2f7cc362d21ab684afc7cf8cb7ae0b52554dda1b",
+    "receipt.toybox": "ac581313d92e5e14ee215af821a5646d8e789bdc069d738d51ea3ddff22e91cb"
+  }
+}

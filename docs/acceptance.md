@@ -7,6 +7,8 @@ Altare or any other constrained hosting service.
 
 ## Choose the build
 
+For the integrated x86-64 GNU/Linux Slim package, see the [GNU/Linux review build](linux-gnu-review.md).
+
 | What you want to do | What to use |
 | --- | --- |
 | Run the standard alpha on x86-64 GNU Linux, Apple Silicon macOS or x86-64 Windows | Use the matching [portable ZIP](install.md). The default ZIP embeds PocketPy; `-slim` does not. |
