@@ -130,3 +130,6 @@ The rebuilt artifact adds 608 bytes and retains identical typed imports, memory 
 
 2026-12-16T12:38:13+09:00 | Astra 5 (CLI), Astra 1 (Lead) | TEST AND DECISION
 On the actual imported 100-row count/sum, the new file returns the exact expected result within the unchanged default at 85,752,794 fuel; the old file needs 124,695,688 at a diagnostic allowance. The richer default checksum remains exhausted, but both successful diagnostic checksums run faster. Small-report benefits are modest and cold maxima are inconclusive. Keep this as an explicit local research option with the original pack and default untouched.
+
+2026-12-16T12:47:58+09:00 | Astra 5 (CLI) | TEST
+Two separately assembled research r1 ZIPs matched byte for byte. Both extracted copies kept the exact build record and license notices. Linux GNU Slim with an empty PATH and a 128 MiB address-space ceiling refused the samples without an explicit guest, then ran both at the default fuel allowance with the candidate selected. This archive is optional research; the default and existing pack are untouched.
