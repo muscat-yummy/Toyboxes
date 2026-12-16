@@ -127,3 +127,6 @@ An explicit interpreter override could change the transform, so this example ref
 
 2026-12-16T12:51:55+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST AND DECISION
 The local example returned exact summaries in four cases, including 4,096 bytes of valid UTF-8. Eighteen other requests failed without publishing or changing the existing destination. A conflicting ambient CSV value did not replace the explicit input. In one normal overlapping pair, exactly one writer published and the complete output matched its request. Keep this as a source SDK example, with no new capability, daemons or automatic retries.
+
+2026-12-16T13:27:18+09:00 | Astra 1 (Lead), Astra 5 (CLI), Astra 6 (QA) | CONDITION AND LOCAL TEST
+The hosted CLI archives and the SDK unit checks did not exercise the whole new report command. Add one native test to the existing OS matrix, not another product feature. The exact Linux executable wrote the shipped summary in a Unicode path with spaces. A second call with different valid input refused to replace the original and left no extra state. Windows and macOS require the exact upcoming hosted step; local Linux success is not evidence about them.

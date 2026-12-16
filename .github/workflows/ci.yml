@@ -23,6 +23,14 @@ jobs:
       - run: cargo +stable test --workspace --locked --doc
       - run: cargo +stable test --locked --features connected-io --test connected
       - run: cargo +stable test --locked --features connected-io --lib net::tests
+      - name: Build the offline report sample
+        run: cargo +stable build --locked --example produce_report
+      - name: Set up Python for the native smoke test
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Smoke-test the offline report sample
+        run: python scripts/smoke-offline-report-native.py --examples-dir target/debug/examples
       - run: cargo +stable build --release --locked --workspace
 
   review:

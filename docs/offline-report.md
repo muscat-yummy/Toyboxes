@@ -90,3 +90,27 @@ for this test; it is not a signature. The test cases include the exact
 4,096-byte UTF-8 boundary, invalid CSV and input encodings, explicit runtime
 override refusal and a pre-existing output that must remain unchanged.
 This test does not verify other filesystems, platforms or provider quotas.
+
+## Native CI workflow check
+
+The hosted OS test matrix also builds and runs this specific SDK example,
+separately from the portable CLI archive checks. It runs the shipped CSV
+through the real executable, checks the exact canonical output and attempts
+a second write with a *different* valid CSV. The second attempt must refuse,
+leave the original report byte-for-byte unchanged and leave no staging or
+managed pool data. There are no external services.
+
+To run the same native check from a trusted checkout:
+
+```sh
+cargo build --locked --example produce_report
+python3 scripts/smoke-offline-report-native.py --examples-dir target/debug/examples
+```
+
+On Windows, use the command name for your installed Python. Python only
+drives the developer test; it is not a fallback runtime for the sample.
+The portable hosted check measures behavior, not latency, filesystem
+durability, or Linux's separate 128 MiB process-address-space test. Require
+a passing named step on an exact workflow revision before claiming its
+result on a hosted platform. Hosted jobs do not establish behavior on
+every filesystem or device.
