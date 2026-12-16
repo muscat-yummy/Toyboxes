@@ -1,9 +1,15 @@
 use super::*;
+use std::cell::Cell;
+use std::fs::TryLockError;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct Home(Managed);
 impl Home {
     fn new() -> Self {
+        Self::with_capacity(demo().limits)
+    }
+
+    fn with_capacity(limits: Limits) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let path = std::env::temp_dir().join(format!(
             "toyboxes-lease-{}-{}",
@@ -12,7 +18,7 @@ impl Home {
         ));
         fs::create_dir(&path).unwrap();
         let manager = Managed::new(path.join("pool"));
-        manager.init(demo().limits).unwrap();
+        manager.init(limits).unwrap();
         Self(manager)
     }
 }
@@ -96,4 +102,241 @@ fn init_does_not_replace_files_in_an_existing_directory() {
     fs::write(&unrelated, b"unrelated").unwrap();
     assert!(other.init(Limits::pool_default()).is_err());
     assert_eq!(fs::read(unrelated).unwrap(), b"unrelated");
+}
+
+fn pair_cap(limits: Limits) -> Limits {
+    Limits {
+        cpu: 2 * limits.cpu,
+        memory: 2 * limits.memory,
+        storage: 2 * limits.storage,
+    }
+}
+
+fn register_pair(m: &Managed, east_entry: Option<PathBuf>) -> [String; 2] {
+    let mut west = demo();
+    west.name = "west".into();
+    let mut east = west.clone();
+    east.name = "east".into();
+    if let Some(entry) = east_entry {
+        east.entry = entry;
+    }
+    let names = [west.name.clone(), east.name.clone()];
+    m.create(west).unwrap();
+    m.create(east).unwrap();
+    names
+}
+
+fn record(m: &Managed, name: &str) -> Record {
+    m.list()
+        .unwrap()
+        .into_iter()
+        .find(|row| row.name == name)
+        .expect("registered row")
+}
+
+fn lease_file(m: &Managed, name: &str) -> File {
+    File::options()
+        .read(true)
+        .write(true)
+        .open(m.sidecar(name, "lease"))
+        .expect("registered lease file")
+}
+
+#[test]
+fn one_failed_completion_does_not_erase_committed_peer_or_release_its_own_lease() {
+    let one = demo().limits;
+    let home = Home::with_capacity(pair_cap(one));
+    let m = &home.0;
+    let names = register_pair(m, None);
+    let mut batch = m.transaction(true, |db| m.admit(db, &names)).unwrap();
+    let [west, east] = names.clone().map(|name| Report {
+        logs: format!("{name} finished\n"),
+        name,
+        fuel_used: 70,
+        error: None,
+    });
+
+    // A trusted test fault models one local finalization operation failing
+    // before it can change the row. Both reports belong to this same owner.
+    let error = m
+        .finish_round_with(&[west, east], &mut batch.locks, |db, report| {
+            if report.name == "west" {
+                return Err(Error::new("E_IO", "synthetic row finalization failure"));
+            }
+            m.finish(db, report)
+        })
+        .unwrap_err();
+    assert_eq!(error.code, "E_IO");
+
+    let restored: Catalog =
+        serde_json::from_slice(&fs::read(m.home.join("pool.json")).unwrap()).unwrap();
+    assert_eq!(restored.get("east").unwrap().state.label(), "succeeded");
+    assert_eq!(restored.get("east").unwrap().fuel_used, 70);
+    assert_eq!(restored.get("west").unwrap().state.label(), "running");
+    assert_eq!(m.logs("east").unwrap(), "east finished\n");
+    assert_eq!(m.logs("west").unwrap(), "");
+    assert_eq!(m.stats().unwrap().used, one);
+    assert!(matches!(
+        lease_file(m, "west").try_lock(),
+        Err(TryLockError::WouldBlock)
+    ));
+    assert!(lease_file(m, "east").try_lock().is_ok());
+
+    // Dropping this owned handle models an owner exit; no live process is signalled.
+    drop(batch);
+    let recovered = record(m, "west");
+    assert_eq!(recovered.state, "interrupted");
+    assert_eq!(recovered.error.unwrap().code, "E_INTERRUPTED");
+    assert_eq!(m.stats().unwrap().running, 0);
+    assert_eq!(record(m, "east").state, "succeeded");
+    assert_eq!(m.logs("east").unwrap(), "east finished\n");
+}
+
+#[test]
+fn transaction_callback_runs_only_after_persisted_commit() {
+    let home = Home::new();
+    let m = &home.0;
+    let path = m.home.join("pool.json");
+    let before = fs::read(&path).unwrap();
+    let callbacks = Cell::new(0);
+
+    let error = m
+        .transaction_after(
+            true,
+            |db| {
+                db.insert(demo(), false)?;
+                Err::<(), _>(Error::new("E_IO", "synthetic operation failure"))
+            },
+            |_| callbacks.set(callbacks.get() + 1),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, "E_IO");
+    assert_eq!(callbacks.get(), 0);
+    assert_eq!(fs::read(&path).unwrap(), before);
+
+    // A directory at the owned temporary path makes the atomic write fail.
+    let pending = m.home.join("pool.pending");
+    fs::create_dir(&pending).unwrap();
+    let error = m
+        .transaction_after(
+            true,
+            |db| db.insert(demo(), false),
+            |_| callbacks.set(callbacks.get() + 1),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, "E_IO");
+    assert_eq!(callbacks.get(), 0);
+    assert_eq!(fs::read(&path).unwrap(), before);
+    fs::remove_dir(&pending).unwrap();
+
+    m.transaction_after(
+        true,
+        |db| db.insert(demo(), false),
+        |_| {
+            let saved: Catalog = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            assert_eq!(saved.get("hello").unwrap().state.label(), "created");
+            callbacks.set(callbacks.get() + 1);
+        },
+    )
+    .unwrap();
+    assert_eq!(callbacks.get(), 1);
+}
+
+#[test]
+fn stop_after_admission_before_prepare_spends_no_fuel_and_leaves_peer_unaffected() {
+    let home = Home::with_capacity(pair_cap(demo().limits));
+    let m = &home.0;
+    let [west, east] = register_pair(m, None);
+    let batch = m
+        .transaction(true, |db| m.admit(db, &[west.clone(), east.clone()]))
+        .unwrap();
+    m.stop(&west).unwrap();
+    assert_eq!(record(m, &west).state, "stopping");
+    assert_eq!(m.stats().unwrap().running, 2);
+
+    let reports = m.execute(batch).unwrap();
+    let stopped = reports.iter().find(|report| report.name == west).unwrap();
+    assert_eq!(stopped.error.as_ref().unwrap().code, "E_STOPPED");
+    assert_eq!(stopped.fuel_used, 0);
+    assert!(stopped.logs.is_empty());
+    let peer = reports.iter().find(|report| report.name == east).unwrap();
+    assert!(peer.error.is_none());
+    assert_eq!(peer.logs, "Hello, ToyBoxes!\n");
+    assert_eq!(m.stats().unwrap().running, 0);
+    assert_eq!(record(m, &west).state, "stopped");
+    assert_eq!(record(m, &east).state, "succeeded");
+    let retry = m.start(&[west]).unwrap();
+    assert!(retry[0].error.is_none());
+    assert_eq!(retry[0].logs, peer.logs);
+    assert_eq!(retry[0].fuel_used, peer.fuel_used);
+}
+
+#[test]
+fn pending_stop_does_not_relax_batch_input_validation() {
+    let home = Home::with_capacity(pair_cap(demo().limits));
+    let m = &home.0;
+    let missing = m.home.parent().unwrap().join("later.wasm");
+    let names = register_pair(m, Some(missing.clone()));
+    let batch = m.transaction(true, |db| m.admit(db, &names)).unwrap();
+    m.stop(&names[0]).unwrap();
+    assert_eq!(m.execute(batch).unwrap_err().code, "E_IO");
+    for name in &names {
+        let row = record(m, name);
+        assert_eq!(row.state, "failed");
+        assert_eq!(row.error.unwrap().code, "E_IO");
+        assert_eq!(row.fuel_used, 0);
+        assert!(m.logs(name).unwrap().is_empty());
+    }
+    assert_eq!(m.stats().unwrap().running, 0);
+
+    fs::copy(demo().entry, missing).unwrap();
+    let retried = m.start(&names).unwrap();
+    assert_eq!(retried.len(), 2);
+    for report in &retried {
+        assert!(report.error.is_none());
+        assert_eq!(report.logs, "Hello, ToyBoxes!\n");
+    }
+    assert_eq!(retried[0].fuel_used, retried[1].fuel_used);
+    assert_eq!(m.stats().unwrap().running, 0);
+}
+
+#[test]
+fn failed_round_commit_keeps_each_execution_lease_until_owner_exits() {
+    let capacity = pair_cap(demo().limits);
+    let home = Home::with_capacity(capacity);
+    let m = &home.0;
+    let names = register_pair(m, None);
+    let mut batch = m.transaction(true, |db| m.admit(db, &names)).unwrap();
+    let reports = names.clone().map(|name| Report {
+        name,
+        logs: "new uncommitted log\n".into(),
+        fuel_used: 70,
+        error: None,
+    });
+    let pending = m.home.join("pool.pending");
+    fs::create_dir(&pending).unwrap();
+    let error = m
+        .finish_round_with(&reports, &mut batch.locks, |db, report| {
+            m.finish(db, report)
+        })
+        .unwrap_err();
+    assert_eq!(error.code, "E_IO");
+    assert_eq!(m.stats().unwrap().used, capacity);
+    for name in &names {
+        assert_eq!(record(m, name).state, "running");
+        assert!(m.logs(name).unwrap().is_empty());
+        assert!(matches!(
+            lease_file(m, name).try_lock(),
+            Err(TryLockError::WouldBlock)
+        ));
+    }
+    fs::remove_dir(&pending).unwrap();
+    drop(batch);
+    assert_eq!(m.stats().unwrap().running, 0);
+    for name in &names {
+        let recovered = record(m, name);
+        assert_eq!(recovered.state, "interrupted");
+        assert_eq!(recovered.error.unwrap().code, "E_INTERRUPTED");
+        assert!(m.logs(name).unwrap().is_empty());
+    }
 }

@@ -46,3 +46,42 @@ The local 21-round paired benchmark compared the same interpreter bytes and iden
 
 2026-12-16T11:32:20+09:00 | Astra 1 (Lead) | DECISION
 Candidate cleared the local RSS and singleton p95 gates. Freeze it for native platform review. Do not merge or label it a provider guarantee. Test a portable-dispatch build separately before changing any engine choice; an interpreter with a different fuel, continuation or capability contract is not a drop-in replacement.
+
+2026-12-16T11:34:20+09:00 | Astra 2 (Engine) | CONDITION
+"Treat portable as a portability/size experiment, not automatic speed gain." An optimized release build selects a different host dispatcher. Guest Wasm tail calls remain disabled either way. Do not compare debug's already-portable default as if it were the release path.
+
+2026-12-16T11:34:20+09:00 | Astra 1 (Lead) | TEST AND DECISION
+The two same-source release dispatch builds matched the 13-case comparator and 200 timed commands. At eight finite counter jobs, the explicit loop used 616.890 ms of median child CPU versus 291.521 ms for the optimized automatic choice, with no median RSS win. Keep automatic dispatch on this host. Continue the separate compact encoding comparison instead of treating a no-JIT label as a performance decision.
+
+2026-12-16T11:39:33+09:00 | Astra 2 (Engine) | PROPOSAL
+The pinned indirect dispatch uses 16-bit operation indices where direct encoding stores handler pointers. It might save prepared code bytes at a CPU cost. Do not combine it with portable-loop dispatch in the same causal comparison.
+
+2026-12-16T11:39:33+09:00 | Astra 1 (Lead) | TEST AND DECISION
+The compact build retained exact behavior in 13 paired scenarios and 310 timed commands, but with embedded preparation its four- and eight-box RSS reductions stayed below the default gate. Mark the compromise rather than call it a replacement: an explicit byte-identical interpreter override, independently prepared in each box, went from 24,156 to 19,264 KiB median peak at eight. Keep the default direct encoding. The optional build warrants another real external-module workload; it is not a broad adoption result. The benchmark tool now refuses parity mismatches on request rather than treating any JSON report as a passing gate.
+
+2026-12-16T11:49:22+09:00 | Astra 1 (Lead), Astra 2 (Engine) | PROPOSAL
+An existing Wasmi dispatch option is not a new interpreter. Try a separate safe Rust executor for one closed integer function with bounded code, fixed private state and direct pause/resume, but keep the pinned upstream validator and all ordinary ToyBoxes paths unchanged.
+
+2026-12-16T11:49:22+09:00 | Astra 3 (Isolation), Astra 4 (Languages) | OBJECT AND RESOLVE
+The ordinary assembler attached optional local/label name metadata. The new profile intentionally rejects custom sections. Rewrite the reviewed WAT fixture locals and labels as numeric indices with comments, preserve independent expected values, and rehash the assembled inputs instead of broadening the gate for the test.
+
+2026-12-16T11:49:22+09:00 | Astra 6 (QA) | TEST
+The 13 focused groups passed, including same typed results on enabled integer operations, arithmetic traps, 1/7/full fuel slices, two independent continuations, an exact halt boundary and explicit refusal of twelve ordinary supported-format but out-of-profile modules. Wasmi is the separate result reference, not part of the MiniWasm executor.
+
+2026-12-16T11:49:22+09:00 | Astra 5 (CLI), Astra 1 (Lead) | TEST AND DECISION
+The independently written runner was 53.5% smaller and used about half a MiB less peak RSS in the medium benchmark, but took 17.1 times as long for the loop. Keep the no-JIT Wasmi runtime and record the prototype and reproduction separately. The size result does not justify a replacement, and a one-function profile cannot accept PocketPy or general guest code.
+
+2026-12-16T11:57:08+09:00 | Astra 1 (Lead) | PROPOSAL
+The portable/compact and MiniWasm research records are preserved above, but this operational work starts from the exact batch-engine runtime. Measure ordinary startup/stop and dense catalog load before changing either mechanism.
+
+2026-12-16T11:57:08+09:00 | Astra 5 (CLI), Astra 3 (Isolation) | LIMIT AND FINDING
+The host did not permit child syscall tracing; no workaround was attempted. With eight identical jobs, adding 56 inactive registrations raised measured child CPU to 12.213 ms from 1.954 ms. Temporary source instrumentation showed eight completion transactions for eight short jobs. Measure that catalog work rather than heuristically delaying stop probes.
+
+2026-12-16T11:57:08+09:00 | Astra 2 (Engine), Astra 6 (QA) | CONDITION
+Keep SDK callbacks immediate and managed stop probing unmodified. Flush only jobs already finished in the current pass without waiting for peers. A row-local log error must not cancel settled siblings; a failed overall commit must not release a still-active row. The running status establishes admission, not that the guest has executed a first instruction.
+
+2026-12-16T11:57:08+09:00 | Astra 5 (CLI), Astra 1 (Lead) | TEST
+Across 21 pairs per case, dense eight-job median child CPU fell from 15.223 to 5.823 ms. All 168 local starts matched expected logs and fuel and returned reservations. Small-catalog medians fell; retain the observed 8.5% small-eight p95 rise rather than describe every metric as faster. Check selective stop and mixed peers separately.
+
+2026-12-16T11:58:57+09:00 | Astra 4 (Languages), Astra 6 (QA) | TEST AND DECISION
+Both binaries released three short Wasm/Python jobs while a finite slow peer retained its lease. Selective stop passed 21 separate pairs; state and reservations matched, while cancellation fuel was not forced to match. Paired observation p95 increased 5.64 ms, within the local gate. Keep the candidate for native CI and independent integration review; do not call it faster stopping or a latency guarantee.

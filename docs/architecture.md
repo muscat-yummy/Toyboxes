@@ -45,18 +45,22 @@ from a trusted embedder. No guest gets authority to choose peers or create socke
    silently fall back to the embedded guest.
 4. `preflight` restricts the shape of input before eager interpreter translation.
    Full Wasmi validation and the store limiter remain required. Each machine
-   owns its engine, private memory, table, environment, raw log and VFS. Guest
-   code cannot run via a start section during admission.
+   owns its Store, private memory, table, environment, raw log and VFS.
+   An admitted batch can reuse only the exact embedded Python code as
+   [described here](engine.md#embedded-python-code-reuse).
+   Guest code cannot run via a start section during admission.
 5. `engine` schedules eligible guests in one foreground thread per batch.
    Fuel is supplied in bounded turns. Host imports suspend before side effects,
    accrue a separate cost against the same lifetime budget, and resume with an
    integer result. Each report belongs to a sandbox name; completion order is
    not request order. A runtime trap, fuel exhaustion or cancellation affects
    that guest, not a successful peer.
-6. The scheduler drops a guest's continuation and interpreter before notifying
-   the manager to release its reservation. A retained `Report` is host data,
-   not a live sandbox. A later run starts with a fresh VFS and empty memory
-   apart from module initializers.
+6. The scheduler drops a guest's continuation and Store before notifying
+   its owner. An SDK session returns that lease immediately. Managed
+   execution settles already-finished guests in one catalog transaction
+   at the end of the current queue pass, without waiting for another pass.
+   A retained `Report` is host data, not a live sandbox. A later run
+   starts with a fresh VFS and empty memory apart from module initializers.
 
 See [isolation and accounting](isolation.md) for numeric limits, [CLI](cli.md)
 for state/error names and [Rust SDK](sdk.md) for embedding.
@@ -100,6 +104,10 @@ defense against a host principal racing filesystem changes.
   an abandoned registration `interrupted`, or forgets an abandoned transient
   run. Lock errors are not evidence that a job died. A stop request is a
   per-job signal checked between turns, not an OS signal sent to a PID.
+  A stop request is not a completion acknowledgment. Finished managed
+  rows become visible after the current pass commits; successful leases
+  are dropped while the catalog is still locked. A row-local I/O failure
+  does not undo peer rows successfully settled in that pass.
 - At most 64 rows, including temporary run slots, can be present. A serialized
   spec is limited to 64 KiB; the whole catalog to 6 MiB. A managed guest holds
   only the latest finished log. Raw logs are limited to 64 KiB; conversion

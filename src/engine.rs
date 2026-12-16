@@ -648,11 +648,30 @@ impl Scheduled {
     }
 }
 
-/// Run in a single thread, granting fuel to eligible boxes in queue order.
+/// Run in queue order, notifying the SDK immediately after dropping each box.
 pub(crate) fn schedule(
     jobs: Vec<Machine>,
+    stop: impl FnMut(&str, u64) -> bool,
+    finish: impl FnMut(&Report),
+) -> Vec<Report> {
+    schedule_inner(jobs, stop, finish, |_| {})
+}
+
+/// Notify Managed of the boxes already finished in each normal queue pass.
+/// A pass is not extended to wait for other boxes to finish.
+pub(crate) fn schedule_managed(
+    jobs: Vec<Machine>,
+    stop: impl FnMut(&str, u64) -> bool,
+    finish_round: impl FnMut(&[Report]),
+) -> Vec<Report> {
+    schedule_inner(jobs, stop, |_| {}, finish_round)
+}
+
+fn schedule_inner(
+    jobs: Vec<Machine>,
     mut stop: impl FnMut(&str, u64) -> bool,
-    mut finish: impl FnMut(&Report),
+    mut finish_one: impl FnMut(&Report),
+    mut finish_round: impl FnMut(&[Report]),
 ) -> Vec<Report> {
     let first = Instant::now();
     let mut queue: VecDeque<_> = jobs
@@ -665,6 +684,7 @@ pub(crate) fn schedule(
         .collect();
     let mut results = Vec::with_capacity(queue.len());
     while !queue.is_empty() {
+        let round_start = results.len();
         for _ in 0..queue.len() {
             let Some(mut next) = queue.pop_front() else {
                 break;
@@ -697,16 +717,19 @@ pub(crate) fn schedule(
                     Err(error) => Some(error),
                 };
                 let report = next.machine.finish(error);
-                finish(&report);
+                finish_one(&report);
                 results.push(report);
             } else {
                 let report = next.machine.finish(Some(Error::new(
                     "E_STOPPED",
                     "stopped between scheduler turns",
                 )));
-                finish(&report);
+                finish_one(&report);
                 results.push(report);
             }
+        }
+        if round_start != results.len() {
+            finish_round(&results[round_start..]);
         }
         if let Some(deadline) = queue.iter().map(Scheduled::next_visit).min() {
             let delay = deadline.saturating_duration_since(Instant::now());
@@ -722,7 +745,7 @@ pub(crate) fn schedule(
 mod tests {
     use super::*;
     use crate::{Limits, Runtime};
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
 
     fn spec(fuel: u64) -> Spec {
         Spec {
@@ -737,6 +760,111 @@ mod tests {
             env: BTreeMap::new(),
             filesystem: false,
         }
+    }
+
+    fn finish_fixture() -> Vec<Machine> {
+        let short = wat::parse_str(r#"(module (func (export "_start")))"#).unwrap();
+        let long = wat::parse_str(
+            r#"(module (func (export "_start")
+                (local i32)
+                i32.const 10000 local.set 0
+                loop
+                    local.get 0 i32.const 1 i32.sub local.tee 0 br_if 0
+                end
+            ))"#,
+        )
+        .unwrap();
+        let mut spec = spec(100_000);
+        [("first", &short), ("second", &short), ("later", &long)]
+            .into_iter()
+            .map(|(name, wasm)| {
+                spec.name = name.into();
+                Machine::new(&spec, wasm.clone(), Vec::new()).unwrap()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn sdk_reports_immediately_and_managed_reports_nonempty_rounds_in_same_order() {
+        #[derive(Debug, Eq, PartialEq)]
+        enum Event {
+            Visit(String),
+            Finished(Vec<String>),
+        }
+        use Event::{Finished, Visit};
+
+        let immediate = RefCell::new(Vec::new());
+        let sdk = schedule(
+            finish_fixture(),
+            |name, used| {
+                immediate.borrow_mut().push(Visit(name.to_owned()));
+                name == "later" && used > 700
+            },
+            |report| {
+                immediate
+                    .borrow_mut()
+                    .push(Finished(vec![report.name.clone()]))
+            },
+        );
+        let immediate = immediate.into_inner();
+        assert_eq!(
+            &immediate[..5],
+            &[
+                Visit("first".into()),
+                Finished(vec!["first".into()]),
+                Visit("second".into()),
+                Finished(vec!["second".into()]),
+                Visit("later".into()),
+            ]
+        );
+
+        let rounds = RefCell::new(Vec::new());
+        let managed = schedule_managed(
+            finish_fixture(),
+            |name, used| {
+                rounds.borrow_mut().push(Visit(name.to_owned()));
+                name == "later" && used > 700
+            },
+            |reports| {
+                assert!(!reports.is_empty());
+                rounds.borrow_mut().push(Finished(
+                    reports.iter().map(|report| report.name.clone()).collect(),
+                ));
+            },
+        );
+        let rounds = rounds.into_inner();
+        assert_eq!(
+            &rounds[..4],
+            &[
+                Visit("first".into()),
+                Visit("second".into()),
+                Visit("later".into()),
+                Finished(vec!["first".into(), "second".into()]),
+            ]
+        );
+        let finished: Vec<_> = rounds
+            .iter()
+            .filter_map(|event| match event {
+                Finished(names) => Some(names.iter().map(String::as_str).collect::<Vec<_>>()),
+                Visit(_) => None,
+            })
+            .collect();
+        assert_eq!(finished, vec![vec!["first", "second"], vec!["later"]]);
+        assert_eq!(managed[2].error.as_ref().unwrap().code, "E_STOPPED");
+        assert_eq!(
+            serde_json::to_value(sdk).unwrap(),
+            serde_json::to_value(managed).unwrap()
+        );
+    }
+
+    #[test]
+    fn empty_managed_queue_does_not_call_finish() {
+        let reports = schedule_managed(
+            Vec::new(),
+            |_, _| panic!("unexpected visit"),
+            |_| panic!("unexpected completion"),
+        );
+        assert!(reports.is_empty());
     }
 
     const LOG: &str = r#"(module

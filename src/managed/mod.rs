@@ -211,7 +211,7 @@ impl Managed {
             .collect();
         let mut failure = None;
         let mut signal_error = None;
-        let reports = engine::schedule(
+        let reports = engine::schedule_managed(
             jobs,
             |name, _| {
                 let Some(signal) = signals.get(name) else {
@@ -226,16 +226,11 @@ impl Managed {
                     }
                 }
             },
-            |report| {
-                // The scheduler has already dropped the Store. Release the OS
-                // lock while the catalog is still exclusive, avoiding an
-                // observable gap between finishing and a new admission.
-                if let Err(e) = self.transaction(true, |db| {
-                    self.finish(db, report)?;
-                    batch.locks.remove(&report.name);
-                    Ok(())
+            |round| {
+                if let Err(error) = self.finish_round_with(round, &mut batch.locks, |db, report| {
+                    self.finish(db, report)
                 }) {
-                    failure.get_or_insert(e);
+                    failure.get_or_insert(error);
                 }
             },
         );
@@ -246,6 +241,54 @@ impl Managed {
             return Err(Error::new("E_STATE", "missing guest outcome"));
         }
         Ok(reports)
+    }
+
+    /// The scheduler already dropped these Stores. Settle the records
+    /// once for this queue pass, and drop only the committed leases while
+    /// no other client can observe the newly terminal rows yet.
+    fn finish_round_with(
+        &self,
+        reports: &[Report],
+        locks: &mut BTreeMap<String, File>,
+        mut finish: impl FnMut(&mut Catalog, &Report) -> Result<()>,
+    ) -> Result<()> {
+        if reports.is_empty() {
+            return Ok(());
+        }
+        if reports
+            .iter()
+            .any(|report| !locks.contains_key(&report.name))
+        {
+            return Err(Error::new(
+                "E_STATE",
+                "missing execution lease at completion",
+            ));
+        }
+        let mut row_failure = None;
+        self.transaction_after(
+            true,
+            |db| {
+                let mut succeeded = Vec::with_capacity(reports.len());
+                for report in reports {
+                    // The real finish performs fallible I/O before changing
+                    // the row. A failed log write leaves that reservation
+                    // active without discarding its successful peers.
+                    match finish(db, report) {
+                        Ok(()) => succeeded.push(report.name.as_str()),
+                        Err(error) => {
+                            row_failure.get_or_insert(error);
+                        }
+                    }
+                }
+                Ok(succeeded)
+            },
+            |succeeded| {
+                for name in succeeded {
+                    locks.remove(*name);
+                }
+            },
+        )?;
+        row_failure.map_or(Ok(()), Err)
     }
 
     fn finish(&self, db: &mut Catalog, report: &Report) -> Result<()> {

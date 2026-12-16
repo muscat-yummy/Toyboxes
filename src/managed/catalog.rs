@@ -272,6 +272,19 @@ impl Managed {
         write: bool,
         op: impl FnOnce(&mut Catalog) -> Result<T>,
     ) -> Result<T> {
+        self.transaction_after(write, op, |_| {})
+    }
+
+    /// Like `transaction`, with an immediate callback after a successful
+    /// catalog commit. The guard is still held, and a later sidecar cleanup
+    /// error does not undo the commit or callback. The callback must not
+    /// reenter this pool or perform blocking work.
+    pub(super) fn transaction_after<T>(
+        &self,
+        write: bool,
+        op: impl FnOnce(&mut Catalog) -> Result<T>,
+        after_commit: impl FnOnce(&T),
+    ) -> Result<T> {
         let _guard = self.guard(false)?;
         let bytes = read_capped(&self.home.join("pool.json"), MAX_CATALOG)?;
         let mut db: Catalog = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
@@ -312,6 +325,7 @@ impl Managed {
         let out = op(&mut db)?;
         if write || recovered {
             self.commit(&db)?;
+            after_commit(&out);
             for name in names {
                 if !db.rows.iter().any(|r| r.spec.name == name) {
                     // Transient slot names deliberately keep a stable lease file:
