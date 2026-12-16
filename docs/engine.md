@@ -102,7 +102,8 @@ the scheduler checks fuel before dispatching it. The charge is
 `64 + ceil(bounded_request_bytes / 16)`; for file and environment calls,
 the byte count includes the bounded path or key length. Invalid and
 denied requests still pay a base charge. The runtime uses borrowed memory
-for input and no external filesystem or network call is part of the ABI.
+for input. No external filesystem or network call is part of this baseline ABI.
+Two extra charged imports are confined to [explicitly connected SDK jobs](connected.md).
 Each successful dispatch resumes the Wasm continuation with exactly one
 return value.
 

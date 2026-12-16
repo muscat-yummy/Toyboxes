@@ -7,7 +7,7 @@ pub const LOG_CAP: usize = 64 * 1024;
 pub const TRANSFER_CAP: usize = 64 * 1024;
 const MAX_FILES: usize = 128;
 pub const MAX_PATH_BYTES: usize = 255;
-const MAX_RUNNING: usize = 64;
+pub(crate) const MAX_RUNNING: usize = 64;
 
 const ZERO: Limits = Limits {
     memory: 0,

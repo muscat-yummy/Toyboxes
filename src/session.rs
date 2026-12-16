@@ -48,6 +48,17 @@ impl Session {
     /// that guest. The trusted callback receives the sandbox name and fuel
     /// already used at scheduling boundaries. Return true to cancel it.
     pub fn run(&self, specs: &[Spec], stop: impl FnMut(&str, u64) -> bool) -> Result<Vec<Report>> {
+        let mut leases = self.admit(specs)?;
+        let jobs = specs.iter().map(machine).collect::<Result<Vec<_>>>()?;
+        Ok(engine::schedule(jobs, stop, |report| {
+            leases.remove(&report.name);
+        }))
+    }
+
+    fn admit<'s>(
+        &self,
+        specs: &'s [Spec],
+    ) -> Result<BTreeMap<&'s String, crate::isolation::Lease>> {
         if specs.is_empty() {
             return Err(Error::new("E_CONFIG", "empty batch"));
         }
@@ -61,9 +72,96 @@ impl Session {
             leases.insert(&spec.name, self.pool.reserve(&spec.name, spec.limits)?);
         }
         drop(guard);
-        let jobs = specs.iter().map(machine).collect::<Result<Vec<_>>>()?;
-        Ok(engine::schedule(jobs, stop, |report| {
-            leases.remove(&report.name);
-        }))
+        Ok(leases)
     }
 }
+
+#[cfg(feature = "connected-io")]
+mod connected {
+    use super::*;
+    use crate::{DEFAULT_FUEL, Runtime, isolation, net::Endpoint, read_capped};
+    use std::path::PathBuf;
+
+    /// Explicitly give one Wasm guest a dedicated connection owned by its host.
+    ///
+    /// This is not a serializable manifest. Ordinary [Spec] values cannot
+    /// contain a socket. There is no automatic connection or grant recovery.
+    /// The host must own the endpoint, module path and any supplied inputs.
+    pub struct ConnectedJob {
+        pub name: String,
+        pub entry: PathBuf,
+        pub limits: Limits,
+        pub fuel: u64,
+        pub env: BTreeMap<String, String>,
+        pub filesystem: bool,
+        endpoint: Endpoint,
+    }
+
+    impl ConnectedJob {
+        /// This call transfers ownership. The guest has no private files
+        /// or environment entries by default.
+        pub fn new(name: String, entry: PathBuf, endpoint: Endpoint) -> Self {
+            Self {
+                name,
+                entry,
+                endpoint,
+                limits: Limits {
+                    storage: 0,
+                    ..Limits::default()
+                },
+                fuel: DEFAULT_FUEL,
+                env: BTreeMap::new(),
+                filesystem: false,
+            }
+        }
+        fn into_parts(self) -> (Spec, Endpoint) {
+            (
+                Spec {
+                    name: self.name,
+                    entry: self.entry,
+                    limits: self.limits,
+                    runtime: Runtime::Wasm,
+                    fuel: self.fuel,
+                    env: self.env,
+                    filesystem: self.filesystem,
+                },
+                self.endpoint,
+            )
+        }
+    }
+
+    impl Session {
+        /// Run one or more explicitly connected modules in this session.
+        ///
+        /// Unlike [Session::run], this call consumes the jobs. No guest gets
+        /// another job's connection, and no connection is retained for a future
+        /// run. Admission and stop behavior are identical. The endpoint belongs
+        /// to the trusted host until handed to this call; its setup, kernel
+        /// queues and transport behavior are outside the logical memory quota.
+        pub fn run_connected(
+            &self,
+            jobs: Vec<ConnectedJob>,
+            stop: impl FnMut(&str, u64) -> bool,
+        ) -> Result<Vec<Report>> {
+            if jobs.len() > isolation::MAX_RUNNING {
+                return Err(Error::new("E_POOL", "batch exceeds the session job limit"));
+            }
+            let (specs, endpoints): (Vec<_>, Vec<_>) =
+                jobs.into_iter().map(ConnectedJob::into_parts).unzip();
+            let mut leases = self.admit(&specs)?;
+            let machines = specs
+                .iter()
+                .zip(endpoints)
+                .map(|(spec, endpoint)| {
+                    let wasm = read_capped(&spec.entry, isolation::module_cap(spec))?;
+                    engine::Machine::new_connected(spec, wasm, endpoint)
+                })
+                .collect::<Result<Vec<_>>>()?;
+            Ok(engine::schedule(machines, stop, |report| {
+                leases.remove(&report.name);
+            }))
+        }
+    }
+}
+#[cfg(feature = "connected-io")]
+pub use connected::ConnectedJob;

@@ -28,8 +28,9 @@ not native Python with selected builtins removed.
 [ToyBoxes ABI](engine.md). This follows the distinction between
 [link-time capabilities and runtime handles](https://raw.githubusercontent.com/WebAssembly/WASI/main/docs/Capabilities.md);
 ToyBoxes does not link WASI. Unrecognized grants, malformed manifests and
-unexpected imports fail closed. In this version network and guest-to-guest
-communication have only a deny policy.
+unexpected imports fail closed. Ordinary sessions, Python and managed commands deny networking. The experimental
+[connected SDK](connected.md) requires a separate job type and a dedicated endpoint
+from a trusted embedder. No guest gets authority to choose peers or create sockets.
 
 ## From command to completion
 

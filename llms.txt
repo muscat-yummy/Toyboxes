@@ -1,7 +1,7 @@
 # ToyBoxes
 
 > Local Rust sandbox for interpreted WebAssembly and a restricted Python guest.
-> Alpha. No host mounts, native fallback, WASI, networking, daemon or JIT.
+> Alpha. No host mounts, native fallback, WASI, ambient networking, daemon or JIT.
 > CPU shares pace fuel; memory reservations do not cap whole-process RSS.
 
 ## Run and embed
@@ -11,6 +11,7 @@
 - [CLI](docs/cli.md): .toybox TOML, --json, lifecycle and errors.
 - [Schema](schema/toybox.schema.json): JSON Schema for parsed TOML.
 - [SDK](docs/sdk.md): Session and Managed.
+- [Connected jobs](docs/connected.md): experimental Rust opt-in, never a CLI or Python grant.
 - [Examples](examples): Wasm, Python and host code.
 - [Combined reference](llms-full.txt): README, CLI and Rust SDK.
 

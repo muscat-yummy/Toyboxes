@@ -25,6 +25,12 @@ toyboxes run examples/python/main.py --memory 64MiB
 pip、asyncio、TCP、TLS、WebSocket、discord.py は利用できません。
 失敗してもホストの Python を起動しません。詳細は[対応状況](languages.md)を参照してください。
 
+## SDK 限定の通信実験
+
+[接続済みソケットの受け渡し](connected.md)は、Rust ホストが専用の接続を
+明示的に渡す場合だけ利用できます。既定では無効です。CLI、Python、設定ファイルから
+有効にすることはできません。Windows では UDP の受信権限を指定すると拒否します。
+
 ## 同じプールで管理する
 
 新規または空の専用ディレクトリを使います。自分だけが書き込めるローカルの保存先を指定してください。

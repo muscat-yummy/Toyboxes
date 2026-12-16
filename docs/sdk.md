@@ -64,6 +64,13 @@ a separate pool.
   control the file and its parent directories. Do not deserialize
   untrusted host paths or give clients an unrestricted file selector.
 
+## Optional connected jobs
+
+[Connected I/O](connected.md) documents the separate Cargo feature and
+`ConnectedJob` type. Neither a `Spec` nor a regular session run can hold
+this permission. The [UDP example](../examples/connected.rs) uses only
+operator-created loopback sockets and grants one send.
+
 ## Persistent registration
 
 Construct `Managed::new(home: PathBuf)` with a private local path. The CLI

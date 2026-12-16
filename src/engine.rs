@@ -12,6 +12,9 @@ use wasmi::{
 };
 
 use crate::isolation::{self, LOG_CAP, MAX_ENV_KEY_BYTES, MAX_PATH_BYTES, TRANSFER_CAP, Vfs};
+#[cfg(feature = "connected-io")]
+use crate::net::{Endpoint, MAX_TRANSFER as NET_TRANSFER};
+use crate::preflight::GuestProfile;
 use crate::{Error, Report, Result, Spec, preflight};
 
 const NAMESPACE: &str = "toyboxes";
@@ -35,6 +38,8 @@ struct State {
     source: Vec<u8>,
     logs: Vec<u8>,
     files: Vfs,
+    #[cfg(feature = "connected-io")]
+    endpoint: Option<Endpoint>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -44,6 +49,10 @@ enum Call {
     Env(i32, i32, i32, i32),
     Read(i32, i32, i32, i32),
     Write(i32, i32, i32, i32),
+    #[cfg(feature = "connected-io")]
+    NetSend(i32, i32),
+    #[cfg(feature = "connected-io")]
+    NetRecv(i32, i32),
 }
 
 impl Call {
@@ -54,6 +63,10 @@ impl Call {
         let size = match self {
             Self::Log(_, len) => bounded(len, TRANSFER_CAP),
             Self::Source(_, cap) => bounded(cap, SOURCE_CAP),
+            #[cfg(feature = "connected-io")]
+            Self::NetSend(_, len) | Self::NetRecv(_, len) => {
+                return 256 + bounded(len, NET_TRANSFER).div_ceil(4);
+            }
             Self::Env(_, len, _, cap)
             | Self::Read(_, len, _, cap)
             | Self::Write(_, len, _, cap) => {
@@ -77,6 +90,21 @@ impl Call {
                 len
             }
             Self::Source(ptr, cap) => copy_to_guest(mem, &state.source, ptr, cap, SOURCE_CAP),
+            #[cfg(feature = "connected-io")]
+            Self::NetSend(ptr, len) | Self::NetRecv(ptr, len) => {
+                let Some(buffer) = span(mem, ptr, len, NET_TRANSFER) else {
+                    return BAD_ARG;
+                };
+                let Some(endpoint) = &mut state.endpoint else {
+                    return DENIED;
+                };
+                // No retries, blocking waits, connect, or address handling here.
+                if matches!(self, Self::NetSend(..)) {
+                    endpoint.send(&mem[buffer])
+                } else {
+                    endpoint.recv(&mut mem[buffer])
+                }
+            }
             Self::Env(ptr, len, dst, cap) | Self::Read(ptr, len, dst, cap) => {
                 let key_cap = if matches!(self, Self::Env(..)) {
                     MAX_ENV_KEY_BYTES
@@ -162,7 +190,7 @@ fn copy_to_guest(mem: &mut [u8], src: &[u8], ptr: i32, len: i32, cap: usize) -> 
     src.len() as i32
 }
 
-fn link(engine: &Engine) -> Result<Linker<State>> {
+fn link(engine: &Engine, profile: GuestProfile) -> Result<Linker<State>> {
     macro_rules! link {
         ($linker:ident, $name:literal, $call:ident, $($x:ident),+) => {
             $linker
@@ -174,14 +202,21 @@ fn link(engine: &Engine) -> Result<Linker<State>> {
     }
     let mut linker = Linker::new(engine);
     link!(linker, "log", Log, ptr, len);
-    link!(linker, "source", Source, ptr, cap);
+    if profile == GuestProfile::Python {
+        link!(linker, "source", Source, ptr, cap);
+    }
+    #[cfg(feature = "connected-io")]
+    if profile == GuestProfile::Connected {
+        link!(linker, "net_send", NetSend, ptr, len);
+        link!(linker, "net_recv", NetRecv, ptr, cap);
+    }
     link!(linker, "env", Env, key, len, dst, cap);
     link!(linker, "read", Read, key, len, dst, cap);
     link!(linker, "write", Write, key, len, src, size);
     Ok(linker)
 }
 
-fn check_module(module: &Module, source: bool) -> Result<bool> {
+fn check_module(module: &Module, profile: GuestProfile) -> Result<bool> {
     let imports = module.imports();
     let count = imports.len();
     let mut has_source = false;
@@ -189,7 +224,7 @@ fn check_module(module: &Module, source: bool) -> Result<bool> {
         return Err(Error::new("E_IMPORT", "too many imports"));
     }
     for import in imports {
-        let arity = preflight::capability_arity(import.module(), import.name(), source)
+        let arity = preflight::capability_arity(import.module(), import.name(), profile)
             .ok_or_else(|| {
                 Error::new(
                     "E_IMPORT",
@@ -211,7 +246,7 @@ fn check_module(module: &Module, source: bool) -> Result<bool> {
         }
     }
 
-    if source && !has_source {
+    if profile == GuestProfile::Python && !has_source {
         return Err(Error::new(
             "E_IMPORT",
             "the Python runtime must import toyboxes.source",
@@ -260,7 +295,40 @@ pub(crate) struct Machine {
 
 impl Machine {
     pub(crate) fn new(spec: &Spec, wasm: Vec<u8>, source: Vec<u8>) -> Result<Self> {
+        Self::new_inner(
+            spec,
+            wasm,
+            source,
+            #[cfg(feature = "connected-io")]
+            None,
+        )
+    }
+
+    #[cfg(feature = "connected-io")]
+    pub(crate) fn new_connected(spec: &Spec, wasm: Vec<u8>, endpoint: Endpoint) -> Result<Self> {
+        if spec.runtime != crate::Runtime::Wasm {
+            return Err(Error::new(
+                "E_IMPORT",
+                "connected I/O is available only to a Wasm SDK guest",
+            ));
+        }
+        Self::new_inner(spec, wasm, Vec::new(), Some(endpoint))
+    }
+
+    fn new_inner(
+        spec: &Spec,
+        wasm: Vec<u8>,
+        source: Vec<u8>,
+        #[cfg(feature = "connected-io")] endpoint: Option<Endpoint>,
+    ) -> Result<Self> {
         spec.validate()?;
+        let profile = spec.runtime.into();
+        #[cfg(feature = "connected-io")]
+        let profile = if endpoint.is_some() {
+            GuestProfile::Connected
+        } else {
+            profile
+        };
         if wasm.len() > isolation::module_cap(spec) || source.len() > isolation::source_cap(spec) {
             return Err(Error::new("E_SIZE", "guest input exceeds its size limit"));
         }
@@ -282,13 +350,13 @@ impl Machine {
             .set_max_cached_stacks(0);
         // One engine per guest so translated bytecode is released along with
         // the Store. There is no executable cache or cross-guest continuation.
-        preflight::check(&wasm, spec)?;
+        preflight::check(&wasm, spec, profile)?;
         let engine = Engine::new(&config);
         let module = Module::new(&engine, &wasm).map_err(|err| {
             Error::new("E_MODULE", format!("invalid or unsupported module: {err}"))
         })?;
         drop(wasm);
-        let uses_host = check_module(&module, spec.runtime == crate::Runtime::Python)?;
+        let uses_host = check_module(&module, profile)?;
 
         let mut logs = Vec::new();
         logs.try_reserve_exact(LOG_CAP)
@@ -308,10 +376,12 @@ impl Machine {
                 source,
                 logs,
                 files: Vfs::new(spec.limits.storage, spec.filesystem)?,
+                #[cfg(feature = "connected-io")]
+                endpoint,
             },
         );
         store.limiter(|s| &mut s.limits);
-        let instance = link(&engine)?
+        let instance = link(&engine, profile)?
             .instantiate_and_start(&mut store, &module)
             .map_err(|err| {
                 use wasmi::errors::{ErrorKind, InstantiationError, MemoryError, TableError};
@@ -592,6 +662,45 @@ mod tests {
           i32.const 8192 i32.ne
           if unreachable end
         ))"#;
+
+    #[cfg(feature = "connected-io")]
+    #[test]
+    fn network_requests_have_finite_positive_fuel_costs() {
+        assert_eq!(Call::NetSend(0, -1).fuel(), 256);
+        assert_eq!(Call::NetRecv(0, 3).fuel(), 257);
+        assert_eq!(Call::NetSend(0, NET_TRANSFER as i32).fuel(), 1_280);
+        assert_eq!(Call::NetRecv(0, i32::MAX).fuel(), 1_280);
+    }
+
+    #[cfg(feature = "connected-io")]
+    #[test]
+    fn socket_is_not_called_if_fuel_cannot_cover_the_operation() {
+        use std::io::Read;
+        use std::net::{Ipv4Addr, TcpListener, TcpStream};
+
+        let timeout = Duration::from_secs(2);
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let stream = TcpStream::connect_timeout(&listener.local_addr().unwrap(), timeout).unwrap();
+        let (mut peer, _) = listener.accept().unwrap();
+        peer.set_read_timeout(Some(timeout)).unwrap();
+        let endpoint = Endpoint::tcp(stream, crate::net::Budget::default()).unwrap();
+        let wasm = wat::parse_str(
+            r#"(module
+                (import "toyboxes" "net_send" (func $send (param i32 i32) (result i32)))
+                (memory (export "memory") 1)
+                (data (i32.const 0) "data")
+                (func (export "_start")
+                  i32.const 0 i32.const 4 call $send drop))"#,
+        )
+        .unwrap();
+
+        let machine = Machine::new_connected(&spec(100), wasm, endpoint).unwrap();
+        let reports = schedule(vec![machine], |_, _| false, |_| {});
+        assert_eq!(reports[0].error.as_ref().unwrap().code, "E_FUEL");
+        assert!((1..=100).contains(&reports[0].fuel_used));
+        let mut no_data = [0u8; 4];
+        assert_eq!(peer.read(&mut no_data).unwrap(), 0);
+    }
 
     #[test]
     fn paused_host_call_charges_and_dispatches_once() {

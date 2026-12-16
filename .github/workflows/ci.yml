@@ -21,6 +21,8 @@ jobs:
       - run: rustup toolchain install stable --profile minimal
       - run: cargo +stable test --workspace --locked --all-targets
       - run: cargo +stable test --workspace --locked --doc
+      - run: cargo +stable test --locked --features connected-io --test connected
+      - run: cargo +stable test --locked --features connected-io --lib net::tests
       - run: cargo +stable build --release --locked --workspace
 
   review:
@@ -39,4 +41,6 @@ jobs:
       - run: cd runtimes/python && sha256sum --check SHA256SUMS
       - run: rustup toolchain install 1.90.0 --profile minimal
       - run: cargo +1.90.0 test --workspace --locked --no-default-features
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - run: cargo test --locked --all-features --lib engine::tests
+      - run: cargo run --locked --features connected-io --example connected

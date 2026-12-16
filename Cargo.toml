@@ -15,6 +15,7 @@ readme = "README.md"
 [features]
 default = ["embedded-python"]
 embedded-python = []
+connected-io = []
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -31,3 +32,7 @@ strip = "symbols"
 lto = "thin"
 codegen-units = 1
 opt-level = "s"
+
+[[example]]
+name = "connected"
+required-features = ["connected-io"]

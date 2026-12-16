@@ -5,6 +5,10 @@ production-isolation certification. A roadmap item is not a supported option.
 Consult [the CLI](docs/cli.md), [security model](SECURITY.md) and
 [verification matrix](docs/audit.md) for current behavior.
 
+The [connected SDK branch](docs/connected.md) tests the first part of gate 2:
+operator-supplied endpoints, not a network setting in ordinary manifests.
+The following inventory describes the original alpha.
+
 ## Included in the alpha
 
 - **Execution and scheduling:** Wasm32 preflight, interpreter validation,
@@ -24,8 +28,9 @@ Consult [the CLI](docs/cli.md), [security model](SECURITY.md) and
 1. **Provider and platform validation.** Run the [two-job acceptance
    procedure](docs/hosting.md) on dedicated restricted hosts. Record startup,
    peak whole-application memory, sustained CPU, explicit stop and abrupt
-   restart. Run native CI for Windows, macOS and Linux; test installation on
-   systems without development tools. Type-checking is not execution.
+   restart. Extend the [initial alpha CI results](docs/audit.md) to the
+   connected SDK on Windows, macOS and Linux. Test installation on systems
+   without development tools. Type-checking is not execution.
 2. **Explicit network capabilities.** Begin with operator-supplied connected
    endpoints, not arbitrary guest-selected hosts. Bound bytes, calls, socket
    buffers and pending work. Nonblocking I/O, cancellation and per-peer policy

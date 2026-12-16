@@ -20,10 +20,15 @@ library and the `toyboxes` CLI. Use stable Rust 1.90 or newer.
 - `src/language.rs` selects a guest, never a host command. For a runtime
   change review [language compatibility](docs/languages.md), licenses,
   build inputs and the checked-in guest binary together.
-- Avoid native fallbacks, ambient WASI, network access, unsafe Rust and
+- Avoid native fallbacks, ambient WASI, ambient network access, unsafe Rust and
   unaudited dependencies. ToyBoxes is MIT. Keep the resolved dependency
   graph compatible with permissive redistribution. Document measurable
   limits separately from estimates.
+
+Experimental `connected-io` applies only to an explicit `ConnectedJob`.
+No network grants through CLI, managed state, normal `Spec` or Python.
+Use local loopback fixtures only. For changes, verify denial without the
+feature and run `cargo test --locked --all-features --test connected`.
 
 ## Verification
 

@@ -1,5 +1,7 @@
 # Alpha verification record
 
+This record describes the initial alpha tree. See [the connected SDK review](connected-review.md) for the later opt-in experiment.
+
 This is an internal engineering review of ToyBoxes 0.1.0-alpha.1. It covers
 the [documented boundary](../SECURITY.md), not penetration testing, a formal
 proof, or certification for untrusted multi-tenant hosting. The checked-in
@@ -37,13 +39,16 @@ inventory, guest checksums and generated reference checks passed.
 
 - Linux x86-64: native execution and CLI measurements. See the
   [benchmark report](benchmarks.md) for the specific workloads and limits.
-- Windows x86-64 MSVC and macOS Apple Silicon: Rust cross-target checking
-  on Linux with Rust 1.90.0 (`cargo check --workspace --locked --all-targets`
-  with `--target x86_64-pc-windows-msvc`, `--target aarch64-apple-darwin` and
-  `--target x86_64-unknown-linux-gnu`). That does **not** link or run either native binary. File locking,
-  renames, path handling and lifecycle behavior still need native verification.
-- The [CI definition](../.github/workflows/ci.yml) runs on Linux, Windows
-  and macOS. Configuration alone is not evidence that hosted CI passed.
+- [GitHub Actions run 49690377710](https://github.com/muscat-yummy/Toyboxes/actions/runs/49690377710)
+  for the [initial alpha commit](https://github.com/muscat-yummy/Toyboxes/commit/ade2568bb434064490e955f6b29fc1665f11a269)
+  passed on Ubuntu, Windows and macOS hosted runners. Each ran the native
+  all-target tests and doctest and built the release profile. The separate
+  review job passed. This evidence does not cover the later connected SDK,
+  physical user devices, or installation on a bare host.
+- Independent Rust 1.90.0 cross-target checks ran on Linux
+  (`cargo check --workspace --locked --all-targets` for
+  `x86_64-pc-windows-msvc`, `aarch64-apple-darwin` and
+  `x86_64-unknown-linux-gnu`). These are type checks, not runtime results.
 - Docker, Altare, a physical host with only 128 MiB available, network
   filesystems, 32-bit targets and constrained mobile operating systems were
   not tested. A per-process address-space experiment is not a whole-host test.

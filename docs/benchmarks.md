@@ -1,5 +1,7 @@
 # Linux CLI measurements
 
+These binaries predate the experimental connected SDK; they are not measurements of that branch.
+
 These results describe the 0.1.0-alpha.1 release profile on Debian 13,
 x86-64 GNU/Linux, Rust 1.100.1. The CLI ran as a non-root user with no
 effective Linux capabilities, no-new-privileges and a seccomp filter.

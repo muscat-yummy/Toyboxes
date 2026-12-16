@@ -40,10 +40,29 @@ fn cap(value: u32, limit: u32, reason: &'static str) -> Result<()> {
     }
 }
 
-pub(crate) fn capability_arity(module: &str, name: &str, python: bool) -> Option<u8> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GuestProfile {
+    Wasm,
+    Python,
+    #[cfg(feature = "connected-io")]
+    Connected,
+}
+
+impl From<Runtime> for GuestProfile {
+    fn from(runtime: Runtime) -> Self {
+        match runtime {
+            Runtime::Wasm => Self::Wasm,
+            Runtime::Python => Self::Python,
+        }
+    }
+}
+
+pub(crate) fn capability_arity(module: &str, name: &str, profile: GuestProfile) -> Option<u8> {
     match (module, name) {
         ("toyboxes", "log") => Some(2),
-        ("toyboxes", "source") if python => Some(2),
+        ("toyboxes", "source") if profile == GuestProfile::Python => Some(2),
+        #[cfg(feature = "connected-io")]
+        ("toyboxes", "net_send" | "net_recv") if profile == GuestProfile::Connected => Some(2),
         ("toyboxes", "env" | "read" | "write") => Some(4),
         _ => None,
     }
@@ -51,7 +70,7 @@ pub(crate) fn capability_arity(module: &str, name: &str, python: bool) -> Option
 
 /// Shape checks only. The execution engine still fully validates the module
 /// and verifies entry point and host signatures before supplying capabilities.
-pub(crate) fn check(wasm: &[u8], spec: &Spec) -> Result<()> {
+pub(crate) fn check(wasm: &[u8], spec: &Spec, profile: GuestProfile) -> Result<()> {
     if wasm.len() > isolation::module_cap(spec) {
         return Err(Error::new("E_SIZE", "guest module exceeds its size limit"));
     }
@@ -125,14 +144,12 @@ pub(crate) fn check(wasm: &[u8], spec: &Spec) -> Result<()> {
                 }
                 for item in section {
                     let import = item.map_err(malformed)?;
-                    let arity = capability_arity(
-                        import.module,
-                        import.name,
-                        spec.runtime == Runtime::Python,
-                    )
-                    .ok_or_else(|| {
-                        bad_import("import is not in the ToyBoxes capability ABI for this runtime")
-                    })?;
+                    let arity =
+                        capability_arity(import.module, import.name, profile).ok_or_else(|| {
+                            bad_import(
+                                "import is not in the ToyBoxes capability ABI for this runtime",
+                            )
+                        })?;
                     match import.ty {
                         TypeRef::Func(idx)
                             if idx < type_count && arities[idx as usize] == arity => {}
@@ -278,7 +295,7 @@ mod tests {
     }
 
     fn check_wat(wat: &str, spec: &Spec) -> Result<()> {
-        check(&wat::parse_str(wat).unwrap(), spec)
+        check(&wat::parse_str(wat).unwrap(), spec, spec.runtime.into())
     }
 
     #[test]
@@ -305,6 +322,20 @@ mod tests {
             r#"(module (import "toyboxes" "source" (func (param i32 i32) (result i32))))"#,
         ] {
             assert_eq!(check_wat(wat, &s).unwrap_err().code, "E_IMPORT");
+        }
+        for name in ["net_send", "net_recv"] {
+            let io = format!(
+                r#"(module (import "toyboxes" "{name}" (func (param i32 i32) (result i32))))"#
+            );
+            for runtime in [Runtime::Wasm, Runtime::Python] {
+                s.runtime = runtime;
+                assert_eq!(check_wat(&io, &s).unwrap_err().code, "E_IMPORT");
+            }
+            #[cfg(feature = "connected-io")]
+            {
+                s.runtime = Runtime::Wasm;
+                check(&wat::parse_str(&io).unwrap(), &s, GuestProfile::Connected).unwrap();
+            }
         }
         s.runtime = Runtime::Python;
         check_wat(

@@ -6,12 +6,17 @@ runtime in a Rust application. It needs no daemon, administrator privileges,
 containers, cgroups, namespaces, hardware virtualization or JIT.
 
 **Alpha.** Guest code can use only the [ToyBoxes imports](docs/engine.md).
-No host shell, native binaries, WASI, host mounts or network access. Fuel
-limits guest execution, and memory limits govern guest allocations. Neither
+The CLI has no host shell, native guest binaries, WASI, host mounts or
+network access. Fuel limits guest execution, and memory limits govern
+guest allocations. Neither
 is a kernel CPU quota or a hard cap on process RSS. Review [security and
 host assumptions](SECURITY.md) before running untrusted inputs.
 
 [日本語の使い方](docs/quickstart.ja.md) · [CLI and TOML](docs/cli.md) · [Rust SDK](docs/sdk.md)
+
+**Experimental branch:** the [connected I/O SDK](docs/connected.md) can
+accept a dedicated socket from a trusted Rust host. It is disabled by
+default. No CLI command, manifest, or Python guest can turn it on.
 
 ## Install and run
 
@@ -90,7 +95,7 @@ cargo doc --locked --no-deps
 - [Agent instructions](AGENTS.md), [llms.txt](llms.txt), [combined CLI and SDK guide](llms-full.txt)
 - [MIT license](LICENSE) for ToyBoxes; [third-party licenses](THIRD_PARTY.md) apply to dependencies and bundled components.
 
-Linux, macOS and Windows are target platforms. A CI entry is not a
-successful test result. The audit and benchmark reports identify the
-environments actually measured; a `128MiB` pool is not by itself evidence
-of operation within a 128 MiB host.
+The [initial alpha CI run](https://github.com/muscat-yummy/Toyboxes/actions/runs/49690377710)
+passed on hosted Linux, Windows and macOS runners. The connected SDK has a
+[separate verification record](docs/connected-review.md). A `128MiB` pool
+alone is not evidence of operation on a 128 MiB host.

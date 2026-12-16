@@ -74,8 +74,11 @@ host process environment on the guest's behalf. Secrets explicitly supplied
 to a guest can appear in that guest's output; managed configuration and logs
 belong in an operator-controlled directory.
 
-There is no TCP, UDP, DNS, direct guest-to-guest communication, native process
-execution or ambient WASI. Unsupported network grants are rejected. The
+The baseline has no TCP, UDP, DNS, direct guest-to-guest communication, native process
+execution or ambient WASI. The separate [connected SDK](connected.md) accepts
+only operator-provided connected sockets and applies additional I/O limits.
+Socket creation and kernel memory are not covered by the memory envelope.
+Unsupported network grants are rejected. The
 sandbox trusts the embedding host, operating system, and version of Wasmi in
 use. Files supplied by the operator should be in directories the operator
 controls. Other processes using the same host account or altering those
