@@ -10,3 +10,6 @@ runtimes/python/licenses/*.txt text eol=lf
 
 # Preserve digests of upstream static CRT notices.
 toolchain-notices/*.txt text eol=lf
+
+# Preserve the exact hashed script used by the paired static review.
+/scripts/bench-current-static.py whitespace=-blank-at-eof

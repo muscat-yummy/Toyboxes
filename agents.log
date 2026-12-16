@@ -127,3 +127,9 @@ An explicit interpreter override could change the transform, so this example ref
 
 2026-12-16T12:51:55+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST AND DECISION
 The local example returned exact summaries in four cases, including 4,096 bytes of valid UTF-8. Eighteen other requests failed without publishing or changing the existing destination. A conflicting ambient CSV value did not replace the explicit input. In one normal overlapping pair, exactly one writer published and the complete output matched its request. Keep this as a source SDK example, with no new capability, daemons or automatic retries.
+
+2026-12-16T13:22:31+09:00 | Astra 1 (Lead), Astra 2 (Engine), Astra 5 (CLI) | CONDITION AND BUILD
+Rebuild the reviewed current source as static Slim, but do not overwrite the earlier artifact or pretend the version changed. Keep the canonical inner package and its checksum unchanged inside a commit-named review transport. The new stripped executable is a static x86-64 PIE with no ELF loader or shared library dependency declared.
+
+2026-12-16T13:22:31+09:00 | Astra 6 (QA), Astra 3 (Isolation) | TEST
+Both exact archives ran in the pinned Alpine userspace without glibc or tools on the runtime path. Four and eight finite jobs produced the expected persisted output and returned every lease; separately overcommitting memory, storage or CPU refused the whole batch. The current diagnostic names the logical dimension. In native Linux paired measurements the dense eight-job median was lower, but direct startup showed no consistent win. Keep scope to this local review; do not replace the default or claim provider compatibility.

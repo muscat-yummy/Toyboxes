@@ -76,6 +76,8 @@ def main():
     parser.add_argument("--rootfs", type=Path, required=True, help="official Alpine 3.23.8 x86-64 minirootfs")
     parser.add_argument("--archive", type=Path, required=True, help="trusted static Slim ZIP and sibling .zip.sha256")
     parser.add_argument("--zip-sha256", required=True, help="expected exact ZIP SHA-256, from the release evidence")
+    parser.add_argument("--check-pool-batches", choices=("legacy", "diagnostics"),
+                        help="also check finite batches and the exact E_POOL messages for a known build")
     args = parser.parse_args()
     if sys.platform != "linux" or os.uname().machine != "x86_64" or os.geteuid() == 0:
         parser.error("run this test as a non-root user on Linux x86-64")
@@ -114,6 +116,14 @@ def main():
             raise ValueError("not the expected static Slim target")
         # This test sets up a disposable filesystem, not a network policy.
         # The trusted shell script uses no network services or credentials.
+        extra_mounts, argv = [], ["/bin/sh", "/verify.sh", "/archive",
+                                  metadata["binary_sha256"], metadata["version"]]
+        if args.check_pool_batches:
+            (system / "verify-current.sh").touch(exist_ok=False)
+            extra_mounts = ["--ro-bind", str(ROOT / "scripts" / "smoke-current-static.sh"),
+                            "/verify-current.sh"]
+            argv[1] = "/verify-current.sh"
+            argv.append(args.check_pool_batches)
         subprocess.run([
             prlimit, f"--as={AS_LIMIT}", "--", bwrap, "--unshare-user", "--unshare-pid",
             "--unshare-ipc", "--unshare-uts", "--uid", "1000", "--gid", "1000",
@@ -122,8 +132,7 @@ def main():
             "--tmpfs", "/tmp", "--bind", str(work), "/work", "--ro-bind", str(staged), "/archive",
             "--ro-bind", str(ROOT / "scripts" / "smoke-alpine.sh"), "/verify.sh",
             "--setenv", "PATH", "/usr/bin:/bin", "--setenv", "HOME", "/work", "--chdir", "/work",
-            "/bin/sh", "/verify.sh", "/archive",
-            metadata["binary_sha256"], metadata["version"],
+            *extra_mounts, *argv,
         ], check=True, timeout=35)
         print(f"Verified exact ZIP: {args.zip_sha256}")
 
