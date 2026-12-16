@@ -28,6 +28,7 @@
 - [Archive review](docs/distribution-review.md): artifact validation and platform scope.
 - [Static musl slim](docs/static-linux.md): Linux x86-64 toolchain, linkage and scope.
 - [Static host acceptance](docs/static-host-acceptance.md): local and provider checks are separate.
+- [Alpine userspace review](docs/alpine-review.md): exact frozen static ZIP, selective stop, abrupt-owner recovery.
 - [Batch measurements](docs/bench-batch.md): one Linux CLI process, 1/2/4 guests, separate logical and RSS values.
 - [Audit](docs/audit.md): checks and unverified targets.
 - [Measurements](docs/benchmarks.md): scope and reproducibility.

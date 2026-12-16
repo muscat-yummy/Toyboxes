@@ -46,7 +46,8 @@ no-new-privileges. The checker applies the **128 MiB virtual address
 space ceiling to each spawned CLI process**, not to the Python harness
 or a whole machine. Inputs are local fixtures and no external service is
 part of this test; the mechanism does not establish an OS egress limit.
-No real provider, Alpine installation, older Linux kernel, or
-read-only/noexec filesystem was exercised. See the [separate host
-acceptance procedure](static-host-acceptance.md) and
-[local measurements](static-measurements.md).
+The preceding smoke used Debian. The [separate Alpine 3.23.8
+test](alpine-review.md) ran the same ZIP and checked abrupt owner
+recovery. No real provider, older Linux kernel or noexec filesystem was
+exercised. See the [host acceptance procedure](static-host-acceptance.md)
+and [local measurements](static-measurements.md).

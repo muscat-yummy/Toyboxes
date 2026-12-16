@@ -17,8 +17,11 @@ The [static archive workflow](../.github/workflows/ci.yml) builds only the
 explicit slim variant for this target. This is a workflow artifact, not
 a signed release. It uses the exact compiler commit and source notices,
 and applies independent inspection and a restricted-process smoke test
-before uploading a package. The [host acceptance guide](static-host-acceptance.md)
-separates hosted CI, external process ceilings and actual provider tests.
+before uploading a package. The [static CI job for the checkpoint](https://github.com/muscat-yummy/Toyboxes/actions/runs/49696172120)
+passed on the hosted Linux runner. The [Alpine userspace review](alpine-review.md)
+covers the exact ZIP tested in a separate musl-only rootfs. The
+[host acceptance guide](static-host-acceptance.md) separates these results
+from process ceilings and actual provider tests.
 
 ## Reproduce the local build and ZIP
 

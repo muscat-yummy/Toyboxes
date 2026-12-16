@@ -34,8 +34,11 @@ and the [linkage and notice record](static-toolchain.md).
    different measures. No-new-privileges is a property of this test,
    not a new ToyBoxes isolation primitive.
 
-None of this is a test on Altare, an older kernel, a network filesystem,
-an actual provider startup panel, or every Linux distribution.
+A separate [Alpine userspace test](alpine-review.md) ran the exact static
+ZIP on Alpine 3.23.8 without glibc, Rust or host Python. It also recovered
+the pool after an abrupt exit of its own foreground owner. This is a
+same-kernel test with an isolated filesystem, not a provider deployment.
+No Altare startup panel, older kernel or network filesystem was tested.
 
 ## Accept on a separate host you control
 
