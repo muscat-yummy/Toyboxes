@@ -31,6 +31,11 @@ SAMPLES = {
     "receipt.wasm": (276, "23fdc1bc97843caf42b86b9cd3ee9c26afbfc4168d99ff86a4acaa5d22a1b042"),
     "receipt.toybox": (124, "ac581313d92e5e14ee215af821a5646d8e789bdc069d738d51ea3ddff22e91cb"),
 }
+# The authenticated Windows package contains CRLF manifest checkout bytes.
+WINDOWS_MANIFESTS = {
+    "hello.toybox": (166, "4620b90fb48d9ff16098d9661e0c5d0950d55337f46d4fda53f4f91228d1db3e"),
+    "receipt.toybox": (132, "d08e0d09e92813619f775f7ddc8f99fc6afc740723f95f7c3679a629e5411a26"),
+}
 CAPACITY = {"memory": 128 << 20, "storage": 64 << 10, "cpu": 500}
 ZERO = {"memory": 0, "storage": 0, "cpu": 0}
 LIMITS = {
@@ -107,13 +112,21 @@ def inspect_package(package):
     require(sha256(binary).hexdigest() == metadata.get("binary_sha256"),
             "Executable checksum does not match PACKAGE.json.")
 
+    return executable, read_shipped_samples(package, target)
+
+
+def read_shipped_samples(package, target):
     samples = {}
-    for name, (size, digest) in SAMPLES.items():
-        data = read_regular(package / "examples" / name, size, "Missing or changed shipped example.")
-        require(len(data) == size and sha256(data).hexdigest() == digest,
+    for name, pin in SAMPLES.items():
+        options = [pin]
+        if target == "x86_64-pc-windows-msvc" and name in WINDOWS_MANIFESTS:
+            options.append(WINDOWS_MANIFESTS[name])
+        limit = max(size for size, _ in options)
+        data = read_regular(package / "examples" / name, limit, "Missing or changed shipped example.")
+        require((len(data), sha256(data).hexdigest()) in options,
                 "The shipped hello/receipt examples do not match this tutorial.")
         samples[name] = data
-    return executable, samples
+    return samples
 
 
 def child_environment(work):

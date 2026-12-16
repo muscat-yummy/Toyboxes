@@ -181,3 +181,6 @@ A fixed two-page excerpt exposed a format mismatch: stock PocketPy produced a Py
 
 2026-12-17T03:26:14+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 6 (QA), Astra 1 (Lead) | TEST AND DECISION
 The stock rebuild matched exactly, and two detached builds matched each other. The candidate's form-feed escapes in a document value and an object key matched strict CPython JSON and round-tripped as trusted guest records. The independent import/export check, ordinary escapes and repr, and the existing private-file report passed with unchanged limits and under the fuel guard. Keep it as opt-in research; no broader JSON claim, bundled change, provider result or timing.
+
+2026-12-17T04:24:02+09:00 | Astra 5 (Transport), Astra 6 (QA), Astra 2 (Engine), Astra 3 (Isolation), Astra 4 (Languages), Astra 1 (Lead) | TEST AND DECISION
+The published Windows Slim ZIP passed the existing packaging smoke, but that smoke did not run the operator walkthrough. The first exact archive check stopped before execution: both packaged manifests use CRLF, whereas the helper pins LF files. Accept the two separately reviewed Windows hashes without rewriting either manifest, preserve the old LF checks, and exercise the same sealed archive in one Windows-only review job. Local extraction and raw sample checks passed; no native walkthrough has run yet.
