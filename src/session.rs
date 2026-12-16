@@ -5,16 +5,29 @@ use std::collections::BTreeMap;
 /// object never outlives construction: the scheduler gets Stores, not a
 /// handle retaining an unused compiled module for the entire batch.
 pub(crate) fn machines(specs: &[Spec]) -> Result<Vec<engine::Machine>> {
+    machines_with_error_context(specs, |_, error| error)
+}
+
+pub(crate) fn machines_with_error_context(
+    specs: &[Spec],
+    contextualize: fn(&str, Error) -> Error,
+) -> Result<Vec<engine::Machine>> {
     #[cfg(feature = "embedded-python")]
     let mut prepared = engine::EmbeddedPythonBatch::default();
     specs
         .iter()
-        .map(|spec| match language::load(spec)? {
-            language::Loaded::Owned { wasm, source } => engine::Machine::new(spec, wasm, source),
-            #[cfg(feature = "embedded-python")]
-            language::Loaded::EmbeddedPython { source } => {
-                engine::Machine::new_embedded_python(spec, source, &mut prepared)
-            }
+        .map(|spec| {
+            language::load(spec)
+                .and_then(|loaded| match loaded {
+                    language::Loaded::Owned { wasm, source } => {
+                        engine::Machine::new(spec, wasm, source)
+                    }
+                    #[cfg(feature = "embedded-python")]
+                    language::Loaded::EmbeddedPython { source } => {
+                        engine::Machine::new_embedded_python(spec, source, &mut prepared)
+                    }
+                })
+                .map_err(|error| contextualize(&spec.name, error))
         })
         .collect()
 }

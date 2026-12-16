@@ -1,7 +1,7 @@
 //! Local foreground jobs. Per-job leases outlive short catalog transactions.
 mod catalog;
 use super::*;
-use crate::session::machines;
+use crate::session::{machines, machines_with_error_context};
 use catalog::{Catalog, MAX_LOG, State, busy, discard, write_atomic};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -129,7 +129,15 @@ impl Managed {
             return Err(Error::new("E_CONFIG", "empty batch"));
         }
         let batch = self.transaction(true, |db| self.admit(db, names))?;
-        self.execute(batch)
+        self.execute_with(batch, |specs| {
+            machines_with_error_context(specs, |name, mut error| {
+                error.message = format!(
+                    "batch not started: could not prepare sandbox '{name}': {}",
+                    error.message
+                );
+                error
+            })
+        })
     }
 
     /// One-shot execution. In a managed home, reserve capacity under a
@@ -182,8 +190,16 @@ impl Managed {
         Ok(Batch { specs, locks })
     }
 
-    fn execute(&self, mut batch: Batch) -> Result<Vec<Report>> {
-        let jobs = match machines(&batch.specs) {
+    fn execute(&self, batch: Batch) -> Result<Vec<Report>> {
+        self.execute_with(batch, machines)
+    }
+
+    fn execute_with(
+        &self,
+        mut batch: Batch,
+        prepare: fn(&[Spec]) -> Result<Vec<engine::Machine>>,
+    ) -> Result<Vec<Report>> {
+        let jobs = match prepare(&batch.specs) {
             Ok(jobs) => jobs,
             Err(error) => {
                 self.finish_load_failure(&mut batch, &error)?;

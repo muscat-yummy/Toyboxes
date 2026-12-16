@@ -177,6 +177,29 @@ States: `created`, `running`, `stopping`, `succeeded`, `failed`, `stopped`,
 when its OS lease is free. Re-check `list` after a stop request. Status
 and logs are snapshots, not progress streams.
 
+### Preparation failure before a named start
+
+`start` and `restart` identify the first registered sandbox whose input
+could not be prepared for the new attempt. For example:
+
+```text
+E_IO: batch not started: could not prepare sandbox 'receipt': No such file or directory (os error 2)
+```
+
+The original error code and reason remain. The added context names only
+the registration. No guest in that attempt ran. All requested rows are
+marked `failed` with the same batch-level cause, zero fuel and empty logs;
+this does not mean that each row's input failed on its own. Later entries
+may not have been checked. Admission and state-settlement errors retain
+their own diagnostics. This context does not apply to `run`.
+
+Check the named registration locally with `toyboxes list --json`. Restore
+its intended file or correct the registered settings, then explicitly
+issue `toyboxes start hello receipt` again (or `toyboxes restart receipt`
+for a single restart). `check-config --details` can check a manifest and
+entry metadata, but it does not prepare the input or guarantee that the
+registered job will start. No automatic retry is scheduled.
+
 ## Read-only diagnostics
 
 Run `toyboxes doctor` for an explanation of the selected runtime and pool.
@@ -295,9 +318,10 @@ pool's configured capacity and current reservations.
 
 With `--json` the CLI writes one JSON object to stdout. Logs are embedded
 as data. Success: `{"ok":true,"data":...}`. Failure:
-`{"ok":false,"error":{"code":"...","message":"..."}}`. If a scheduled
-guest fails, `data` also includes the reports and the top-level error is
-the first reported guest failure. Dispatch on `code`, not `message`.
+`{"ok":false,"error":{"code":"...","message":"..."}}`. A failure before
+scheduling has no guest reports (`data` is absent). If a scheduled guest
+fails, `data` includes the reports and the top-level error is the first
+reported guest failure. Dispatch on `code`, not `message`.
 Exit 0 means success, 2 is `E_USAGE` and 1 is another failure. OS-level
 termination or a broken output stream may prevent a response.
 

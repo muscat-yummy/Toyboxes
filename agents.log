@@ -154,3 +154,9 @@ The manifest checker already exists. Add an opt-in details view of its effective
 
 2026-12-16T20:20:00+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
 On Linux, the three details tests pass in both builds, plus nine existing CLI tests in the default build. Non-executable regular fixture files can report settings without verifying the runtime. Older text/JSON and errors match, bad flags have no partial data, and the fixtures/home remain unchanged. This is a parser and metadata check, not an executable or provider compatibility check.
+
+2026-12-16T22:22:00+09:00 | Astra 3 (Isolation), Astra 5 (CLI), Astra 1 (Lead) | CONDITION AND DECISION
+Do not add a read-only live admission preview: normal catalog transactions can recover interrupted work, and a view cannot reserve capacity. Instead, named start/restart should identify the first registration whose preparation failed. Keep its original reason and error code; no new flags or path/config exposure. All rows still describe the same failed batch, not individual guest execution. Do not alter reservations, stop, recovery or settlement error priority.
+
+2026-12-16T22:22:00+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
+Both new native tests passed in Default and Slim. With two ordinary absent fixtures, the message named the first failure in request order, then the next after the first was restored. No guest reports, fuel or logs; all reservations returned. Explicit retry after restoring both produced the three exact greetings. Capacity and busy refusals kept priority and one-shot errors stayed unchanged. Nine existing CLI tests, one hosting test and twelve managed tests passed on Linux.
