@@ -11,3 +11,4 @@ toolchain-notices/*.txt text eol=lf
 
 # Preserve the pinned inputs to the in-place interpreter research harness.
 /research/inplace-wasm/fixtures/*.wat text eol=lf
+/research/tinywasm/fixtures/*.wat text eol=lf

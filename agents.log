@@ -127,3 +127,12 @@ The two pinned runners matched independent calibration, checksum and rolling-mem
 
 2026-12-16T12:57:17+09:00 | Astra 5 (CLI), Astra 1 (Lead) | TEST AND DECISION
 DLR reduced cold preparation and the stripped runner size, but the warm checksum loop took 14.27 times the Wasmi median child CPU. That misses the two-times screen, regardless of the memory savings. Keep the independent implementation as research evidence; do not switch ToyBoxes.
+
+2026-12-16T13:05:03+09:00 | Astra 1 (Lead), Astra 2 (Engine), Astra 3 (Isolation) | PROPOSAL AND CONDITIONS
+TinyWasm's allocation hook can answer a question the DLR experiment could not. Pin the stable crates, keep the engine in research and distinguish bytes requested from process memory. Rust 1.98 is above the product floor. Cooperative grants may overshoot before a check and do not return an exact debit; never convert them into ToyBoxes fuel or change the current scheduling promises.
+
+2026-12-16T13:05:03+09:00 | Astra 4 (Languages), Astra 6 (QA) | TEST
+The fixed growth guest checked that ordinary refusal did not change its page count. The host hook blocked the initial page at cap zero and later growth at a two-page host cap. With three authorized pages, another grow hit the module maximum without a host denial. The same finite checksum returned across multiple cooperative requests, and no later call ran after requests were cut off.
+
+2026-12-16T13:05:03+09:00 | Astra 5 (CLI), Astra 1 (Lead) | TEST AND DECISION
+Across the same three profiles, TinyWasm did not clear the cold preparation/RSS threshold and needed 3.71 times Wasmi's warm loop child CPU. Keep its resource and scheduling differences documented, not a product dependency. Measure the current engine's repeated shape scan before proposing any additional batch reuse.

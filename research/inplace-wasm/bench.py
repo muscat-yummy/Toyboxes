@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure fixed benign Wasm fixtures in separate DLR and Wasmi runners."""
+"""Measure fixed benign Wasm fixtures in separate interpreter runners."""
 import argparse
 from dataclasses import dataclass
 import hashlib
@@ -17,6 +17,7 @@ import tomllib
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+TINY = HERE.parent / "tinywasm"
 SHARED = runpy.run_path(str(ROOT / "scripts/bench-batch.py"))
 invoke = SHARED["invoke"]
 BenchmarkError = SHARED["BenchmarkError"]
@@ -24,6 +25,7 @@ M32, M64 = (1 << 32) - 1, (1 << 64) - 1
 ENGINES = {
     "dlr": ("dlr-wasm-interpreter-checked", "0.2.0", "dlr_cost_unit"),
     "wasmi": ("wasmi", "2.0.6", "wasmi_cost_unit"),
+    "tinywasm": ("tinywasm", "0.11.0", "tinywasm_requested_cooperative_units"),
 }
 # Independent, authored WAT and raw Wasm sealed by the fixture reviewer.
 FIXTURES = {
@@ -87,33 +89,62 @@ def load_fixtures(directory):
     return result
 
 
-def lock_record(path):
+def locked_crates(path, pinned):
     data = limited(path, 128 * 1024)
     config = tomllib.loads(data.decode("utf-8"))
     sources = {}
-    pinned = {engine: (crate, version) for engine, (crate, version, _) in ENGINES.items()}
-    pinned["dlr_core"] = ("dlr-wasm-interpreter", ENGINES["dlr"][1])
-    for engine, (crate, version) in pinned.items():
+    for key, (crate, version) in pinned.items():
         matches = [p for p in config["package"] if p["name"] == crate and p["version"] == version]
         need(len(matches) == 1, f"missing locked {crate} {version}")
         package, = matches
         need(package.get("source") == "registry+https://github.com/rust-lang/crates.io-index"
              and re.fullmatch(r"[0-9a-f]{64}", package.get("checksum", "")),
              f"missing registry source identity: {crate}")
-        sources[engine] = {k: package[k] for k in ("name", "version", "source", "checksum")}
+        sources[key] = {k: package[k] for k in ("name", "version", "source", "checksum")}
     return {"sha256": sha(data), "crates": sources}
 
 
-def source_record():
-    manifest = limited(HERE / "Cargo.toml", 64 * 1024)
+def lock_record(path, candidate="dlr", tiny_lock=None):
+    if candidate == "tinywasm":
+        need(tiny_lock is not None, "need the independent TinyWasm Cargo lock")
+        version = ENGINES["tinywasm"][1]
+        return {
+            "reference": locked_crates(path, {"wasmi": ENGINES["wasmi"][:2]}),
+            "candidate": locked_crates(tiny_lock, {
+                "tinywasm": ("tinywasm", version),
+                "tinywasm_parser": ("tinywasm-parser", version),
+                "tinywasm_types": ("tinywasm-types", version),
+                "wasmparser": ("wasmparser", "0.259.0"),
+            }),
+        }
+    return locked_crates(path, {
+        "dlr": ENGINES["dlr"][:2], "wasmi": ENGINES["wasmi"][:2],
+        "dlr_core": ("dlr-wasm-interpreter", ENGINES["dlr"][1]),
+    })
+
+
+def manifest_record(root, filenames):
+    manifest = limited(root / "Cargo.toml", 64 * 1024)
     profile = tomllib.loads(manifest.decode("utf-8")).get("profile", {}).get("release", {})
-    files = [HERE / "build.rs", HERE / "src/lib.rs",
-             HERE / "src/bin/dlr.rs", HERE / "src/bin/wasmi.rs"]
     need(profile.get("strip") == "symbols", "expected the common stripped release profile")
     return {
         "manifest_sha256": sha(manifest), "declared_release_profile": profile,
-        "files": {p.relative_to(HERE).as_posix(): sha(limited(p, 128 * 1024)) for p in files},
+        "files": {name: sha(limited(root / name, 128 * 1024)) for name in filenames},
     }
+
+
+def source_record(candidate="dlr"):
+    reference_files = ["build.rs", "src/lib.rs", "src/bin/wasmi.rs"]
+    if candidate == "dlr":
+        return manifest_record(HERE, [*reference_files, "src/bin/dlr.rs"])
+    reference = manifest_record(HERE, reference_files)
+    tiny_files = ["src/main.rs"]
+    if (TINY / "build.rs").exists():
+        tiny_files.append("build.rs")
+    tiny = manifest_record(TINY, tiny_files)
+    need(tiny["declared_release_profile"] == reference["declared_release_profile"],
+         "independent candidate and reference release profiles differ")
+    return {"reference_sources": reference, "candidate_sources": tiny}
 
 
 def repeated(value, runs):
@@ -233,9 +264,19 @@ def launch(engine, binary, helper, case, scratch, env, *, timed):
          f"{where}: fixture, grant or independent terminal result disagrees")
     used = report.get("fuel_used")
     pauses = report.get("suspensions")
-    need("fuel_used" in report and (used is None or type(used) is int
-                                    and 0 <= used <= case.fuel * case.runs),
-         f"{where}: invalid engine-specific consumption")
+    if engine == "tinywasm":
+        # Requested cooperative units count API grants, not consumption.
+        # Only time finite completed workloads with one large request/call.
+        need(timed and case.expected["kind"] == "returned" and case.slice == case.fuel,
+             f"{where}: TinyWasm timing requires the successful single-grant profile")
+        requested = report.get("requested_fuel")
+        need("fuel_used" in report and used is None and type(requested) is int
+             and requested == case.slice * case.runs,
+             f"{where}: invalid requested cooperative fuel record")
+    else:
+        need("fuel_used" in report and (used is None or type(used) is int
+                                        and 0 <= used <= case.fuel * case.runs),
+             f"{where}: invalid engine-specific consumption")
     need(type(pauses) is int and 0 <= pauses <= 262144, f"{where}: invalid suspension count")
     if case.pause == "none":
         need(pauses == 0, f"{where}: throughput case unexpectedly suspended")
@@ -249,6 +290,8 @@ def launch(engine, binary, helper, case, scratch, env, *, timed):
     wait = parse_wait4(stderr)
     result = {"engine": engine, "outcome": report["outcome"], "runs_completed": report["runs_completed"],
               "fuel_used": used, "fuel_unit": unit, "suspensions": pauses}
+    if engine == "tinywasm":
+        result["requested_fuel"] = requested
     if timed:
         result.update({"command_wall_ns": wall, "timing_ns": {k: timing[k] for k in STAGES}, **wait})
     return result
@@ -266,9 +309,10 @@ def describe(case):
             "expected": case.expected}
 
 
-def summary(case, rows):
+def summary(case, rows, engines=("dlr", "wasmi")):
     results = {}
-    for engine, (_, _, unit) in ENGINES.items():
+    for engine in engines:
+        _, _, unit = ENGINES[engine]
         launches = [r for r in rows if r["engine"] == engine]
         fields = {name: distribution([r[name] for r in launches])
                   for name in ("command_wall_ns", "child_cpu_us", "peak_rss_kib")}
@@ -282,26 +326,33 @@ def summary(case, rows):
                 [r["child_cpu_us"] / case.runs for r in launches])
         results[engine] = {**fields, "fuel_unit": unit,
                            "fuel_used_per_process": launches[0]["fuel_used"]}
-    return {"samples_each": len(rows) // len(ENGINES), **results}
+        if engine == "tinywasm":
+            results[engine]["requested_fuel_per_process"] = launches[0]["requested_fuel"]
+    return {"samples_each": len(rows) // len(engines), **results}
 
 
 def run(opts):
     need(platform.system() == "Linux" and platform.machine() == "x86_64", "requires Linux x86-64")
+    candidate = "tinywasm" if getattr(opts, "tinywasm", None) is not None else "dlr"
     fixture_data = load_fixtures(opts.fixture_dir)
-    provenance = lock_record(opts.lock)
-    sources = source_record()
+    provenance = lock_record(opts.lock, candidate, getattr(opts, "tinywasm_lock", None))
+    sources = source_record(candidate)
+    engines = (candidate, "wasmi")
     binaries, identities = {}, {}
-    for engine in ENGINES:
+    for engine in engines:
         binary, info = exact_executable(getattr(opts, engine), getattr(opts, f"{engine}_sha256"),
                                         fixture_data)
         binaries[engine], identities[engine] = binary, info
-    need(binaries["dlr"] != binaries["wasmi"] and identities["dlr"] != identities["wasmi"],
+    need(binaries[candidate] != binaries["wasmi"] and identities[candidate] != identities["wasmi"],
          "comparison needs distinct runner binaries")
     helper, helper_identity = exact_executable(opts.rss_helper, opts.rss_helper_sha256)
     schedule, semantic_cases = cases()
     samples = {case.name: [] for case in schedule}
     fuel_seen, semantics = {}, []
-    engines = tuple(ENGINES)
+    if candidate == "tinywasm":
+        # Its request/slice and grow controls are checked separately. Neither
+        # cooperative polling nor the grow case is a timing baseline.
+        semantic_cases = []
     with tempfile.TemporaryDirectory(prefix="toyboxes-inplace-bench-") as temporary:
         scratch = Path(temporary)
         empty = scratch / "empty-path"
@@ -325,7 +376,7 @@ def run(opts):
         need(sha(limited(binary, 64 << 20)) == identities[engine]["sha256"],
              "runner changed after verification")
     need(sha(limited(helper, 64 << 20)) == helper_identity["sha256"], "helper changed after verification")
-    return {
+    result = {
         "schema_version": 1, "host": {"os": "Linux", "arch": "x86_64", "kernel": platform.release()},
         "research_only": True, "runner_build": {"reported_rustc": opts.rustc_version,
                                                 "cargo_lock": provenance, **sources},
@@ -345,28 +396,49 @@ def run(opts):
             "size": "actual separate executable file sizes; no inference about engine-only code size",
         },
         "untimed_semantics": semantics,
-        "profiles": [{**describe(case), "summary": summary(case, samples[case.name]),
+        "profiles": [{**describe(case), "summary": summary(case, samples[case.name], engines),
                       "samples": samples[case.name]} for case in schedule],
     }
+    if candidate == "tinywasm":
+        result["timing_scope"]["fuel"] = (
+            "TinyWasm reports requested cooperative units only and may overshoot a poll boundary; "
+            "fuel_used is null. Wasmi cost units cannot be compared with those requests. "
+            "Neither is elapsed or physical CPU time."
+        )
+        result["untimed_semantics_note"] = (
+            "Independent QA handles cooperative slice and memory-growth controls; "
+            "only finite successful single-grant cases contribute timings here."
+        )
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("dlr", "wasmi", "rss-helper"):
+    candidate = parser.add_mutually_exclusive_group(required=True)
+    for name in ("dlr", "tinywasm"):
+        candidate.add_argument(f"--{name}", type=Path, help="trusted exact Linux x86-64 candidate")
+        parser.add_argument(f"--{name}-sha256")
+    for name in ("wasmi", "rss-helper"):
         parser.add_argument(f"--{name}", type=Path, required=True, help="trusted exact Linux x86-64 executable")
         parser.add_argument(f"--{name}-sha256", required=True)
     parser.add_argument("--fixture-dir", type=Path, default=HERE / "fixtures",
                         help="directory containing the three reviewed assembled .wasm files")
     parser.add_argument("--lock", type=Path, default=HERE / "Cargo.lock",
                         help="locked runner crate dependency record")
+    parser.add_argument("--tinywasm-lock", type=Path, default=TINY / "Cargo.lock",
+                        help="separate TinyWasm dependency lock")
     parser.add_argument("--rustc-version", required=True, help="version reported for both release builds")
     parser.add_argument("--rounds", type=int, default=21, help="serial alternating pairs for each profile")
     parser.add_argument("--output", type=Path, required=True, help="new JSON file; never overwritten")
     opts = parser.parse_args()
+    name = "tinywasm" if opts.tinywasm is not None else "dlr"
+    unused_digest = opts.dlr_sha256 if name == "tinywasm" else opts.tinywasm_sha256
     if not (21 <= opts.rounds <= 61 and re.fullmatch(r"rustc [0-9A-Za-z(). +_\-]{1,120}", opts.rustc_version)
-            and all(re.fullmatch(r"[0-9a-f]{64}", getattr(opts, f"{name}_sha256"))
-                    for name in ("dlr", "wasmi", "rss_helper"))):
-        parser.error("need 21–61 pairs, one rustc version, and lowercase SHA-256 for all executables")
+            and unused_digest is None and all(re.fullmatch(r"[0-9a-f]{64}", getattr(opts, f"{key}_sha256") or "")
+                                              for key in (name, "wasmi", "rss_helper"))):
+        parser.error("need 21–61 pairs, one rustc version, and lowercase SHA-256 for all selected executables")
+    if name == "tinywasm" and not opts.rustc_version.startswith("rustc 1.100.1 "):
+        parser.error("TinyWasm comparison expects the pinned Rust 1.100.1 release build")
     try:
         need(not opts.output.exists() and not opts.output.is_symlink(), "use a fresh output file")
         result = run(opts)
