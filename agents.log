@@ -121,3 +121,12 @@ The first combined shortcut failed a previously supported lenient EOF case with 
 
 2026-12-16T12:30:46+09:00 | Astra 5 (CLI), Astra 6 (QA), Astra 1 (Lead) | TEST AND DECISION
 Independent parity passed the shared report plus 31 corner observations. The selected inline source reduced the ordinary checksum reader and DictReader fuel by 27.36% and 28.70%, with both still over the default. On a separately named 100-row temperature count/sum, the old source exhausted default fuel and the candidate returned the same expected result with 85,550,304 fuel. Keep Pack 1 unchanged; prove a rebuilt imported module separately before considering a release.
+
+2026-12-16T12:38:13+09:00 | Astra 4 (Languages), Astra 3 (Isolation) | TEST
+The pinned source and compiler reproduced the old guest exactly and reproduced the separate CSV candidate twice. Only the reviewed first-party CSV source changed. Stage checksum-verified inputs privately and do not write the default interpreter; an interrupted build supplies no successful identity.
+
+2026-12-16T12:38:13+09:00 | Astra 2 (Engine), Astra 6 (QA) | TEST
+The rebuilt artifact adds 608 bytes and retains identical typed imports, memory and table declarations and entry exports. The actual imported module passed the declared CSV subset and quota checks with the existing host, including the earlier lenient EOF case. It also ran on the archived static Slim with an explicit file; unset and wrong configurations still did not acquire a guest.
+
+2026-12-16T12:38:13+09:00 | Astra 5 (CLI), Astra 1 (Lead) | TEST AND DECISION
+On the actual imported 100-row count/sum, the new file returns the exact expected result within the unchanged default at 85,752,794 fuel; the old file needs 124,695,688 at a diagnostic allowance. The richer default checksum remains exhausted, but both successful diagnostic checksums run faster. Small-report benefits are modest and cold maxima are inconclusive. Keep this as an explicit local research option with the original pack and default untouched.

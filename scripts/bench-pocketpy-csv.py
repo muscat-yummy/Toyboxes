@@ -2,7 +2,7 @@
 """Measure finite PocketPy CSV fixtures in a pinned Linux CLI and Wasm guest."""
 import argparse
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 import math
@@ -26,6 +26,8 @@ BenchmarkError = BATCH["BenchmarkError"]
 CLI_SHA = "7bf4bf1a2d97aaff6c7f007412fd5f4c08926ee4d6a8ea1b160cf4d1832e4b86"
 GUEST_SHA = "f2035cbd670cee38d5d9e85f3606c45ca972acb35233bd6ae90dc67c5a46ff1c"
 BASE_INLINE_SHA = "44f8b78a3ff3b7209071962236980f423efc414d070b99360f981eb4892f270f"
+REBUILT_CSV_SHA = "546ad3c38c7d0fef303ffc5daacc896edc4a67f87bd2cecac7420721c213df74"
+REBUILT_CSV = ROOT / "tests/fixtures/pocketpy_csv_fast_first.py"
 REPORT = ROOT / "examples/python"
 REPORT_SHA = "b0ea8022b71ed85d1c6751a995b5a4d89bb4037f07d4e52148945a9fb50d7ac1"
 MANIFEST_SHA = "c5bb2267565546ac09d1a48d1ae2a705ff968a61fff158e35ffcdc668412258f"
@@ -34,6 +36,7 @@ DEFAULT_FUEL = 100_000_000
 DIAGNOSTIC_FUEL = 300_000_000
 SOURCE_CAP = 64 * 1024
 GUEST_CAP = 1 << 20
+WASM_CAP = 2 << 20
 TIMEOUT = 30
 HEADER = ("site", "temp_c", "note")
 SHIPPED_REPORT = "West, shed: 27 C\n北口: 33 C\nGreenhouse: 29 C\n"
@@ -112,6 +115,29 @@ def inline_bytes(path):
 
 def hashed_bytes(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def checked_wasm(path, expected_sha, csv_path, csv_sha):
+    # This is a developer harness for trusted artifacts, not an admission
+    # path. Read once and stage the verified bytes rather than reopening the
+    # path supplied for a comparison on every measured invocation.
+    before = path.lstat()
+    ensure(stat.S_ISREG(before.st_mode) and 0 < before.st_size <= WASM_CAP,
+           "Wasm must be a regular, non-symlink file within the 2 MiB input cap")
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(path, flags), "rb") as stream:
+        opened = os.fstat(stream.fileno())
+        ensure(stat.S_ISREG(opened.st_mode) and os.path.samestat(before, opened),
+               "Wasm file changed before read")
+        blob = stream.read(WASM_CAP + 1)
+    ensure(len(blob) == before.st_size and len(blob) <= WASM_CAP, "unexpected Wasm file size")
+    ensure(hashed_bytes(blob) == expected_sha, "unexpected Wasm digest")
+    ensure(blob.startswith(b"\0asm\x01\0\0\0"), "expected a core Wasm v1 module")
+
+    source = pinned_file(csv_path, csv_sha, limit=SOURCE_CAP).read_bytes()
+    ensure(hashed_bytes(source) == csv_sha and blob.count(source) == 1,
+           "Wasm does not contain the exact reviewed CSV source once")
+    return blob
 
 
 def fixtures():
@@ -291,15 +317,29 @@ def run(opts):
     ensure(platform.system() == "Linux" and platform.machine() == "x86_64",
            "requires Linux x86-64 and the pinned GNU CLI")
     binary = pinned_file(opts.binary, CLI_SHA)
-    wasm = pinned_file(WASM, GUEST_SHA, limit=2 << 20)
+    wasm = checked_wasm(WASM, GUEST_SHA, ROOT / "runtimes/python/csv.py", BASE_INLINE_SHA)
+    rebuilt = None
+    if opts.guest_candidate is not None:
+        ensure(opts.guest_candidate_sha256 != GUEST_SHA, "expected a distinct rebuilt Wasm")
+        rebuilt = checked_wasm(opts.guest_candidate, opts.guest_candidate_sha256,
+                               REBUILT_CSV, REBUILT_CSV_SHA)
     helper = opts.rss_helper.resolve(strict=True)
     ensure(helper.is_file(), "best-effort measurement requires reviewed bench-rss helper")
     candidate = inline_bytes(opts.inline_candidate) if opts.inline_candidate else None
+    helper_sha = sha256(helper)
     metadata = {
         "schema_version": 1, "platform": f"Linux-{platform.machine()}",
+        "host": {"kernel_release": platform.release(), "oracle_python": platform.python_version()},
         "cli": {"sha256": CLI_SHA, "bytes": binary.stat().st_size},
-        "guest": {"sha256": GUEST_SHA, "bytes": wasm.stat().st_size, "selection": "explicit"},
-        "rss_helper_sha256": sha256(helper),
+        "guest": {"sha256": GUEST_SHA, "bytes": len(wasm), "selection": "explicit",
+                  "csv_source_sha256": BASE_INLINE_SHA},
+        "guest_candidate": (
+            {"sha256": opts.guest_candidate_sha256, "bytes": len(rebuilt),
+             "selection": "explicit", "csv_source_sha256": REBUILT_CSV_SHA}
+            if rebuilt is not None else None
+        ),
+        "rss_helper_sha256": helper_sha,
+        "measurement_script_sha256": sha256(Path(__file__).resolve()),
         "address_space_cap_mib": 128, "cpu_millicores": 1000, "storage_bytes": 0,
         "phases": {"default": DEFAULT_FUEL, "diagnostic": DIAGNOSTIC_FUEL},
         "inline_baseline_sha256": BASE_INLINE_SHA if opts.inline_candidate else None,
@@ -310,14 +350,29 @@ def run(opts):
     count = 0
     with tempfile.TemporaryDirectory(prefix="toyboxes-pocketpy-csv-") as tmp:
         scratch = Path(tmp)
+        original = scratch / "pocketpy-baseline.wasm"
+        original.write_bytes(wasm)
+        alternatives = None
+        if rebuilt is not None:
+            other = scratch / "pocketpy-candidate.wasm"
+            other.write_bytes(rebuilt)
+            alternatives = (other, opts.guest_candidate_sha256)
+
+        def guest_for(case):
+            if alternatives is not None and case.lane == "guest-candidate":
+                return alternatives
+            return original, GUEST_SHA
+
         def preflight(case, phase):
             nonlocal count
+            guest, guest_sha = guest_for(case)
             try:
-                result = invoke_case(binary, helper, scratch / str(count), wasm, case, phase)
+                result = invoke_case(binary, helper, scratch / str(count), guest, case, phase)
             except BenchmarkError as error:
                 raise BenchmarkError(f"{case.lane}/{case.name}/{phase}: {error}") from error
             count += 1
-            row = {**describe(case), "phase": phase, "preflight": result, "samples": []}
+            row = {**describe(case), "phase": phase, "guest_sha256": guest_sha,
+                   "preflight": result, "samples": []}
             log.append(row)
             print(f"{case.lane}/{case.name}/{phase}: {result['outcome']} "
                   f"{result['fuel_used']:,} fuel", flush=True)
@@ -325,12 +380,17 @@ def run(opts):
 
         groups = {}
         for case in cases(candidate, sum_only=opts.sum_only):
-            groups.setdefault(case.name, []).append(case)
+            group = groups.setdefault(case.name, [])
+            if rebuilt is None:
+                group.append(case)
+            else:
+                # A changed guest must not change any workload bytes.
+                group += [replace(case, lane=lane) for lane in ("guest-baseline", "guest-candidate")]
         for group in groups.values():
             same_case = [preflight(case, "default") for case in group]
             plan.append(same_case)
             if any(row["preflight"]["outcome"] == "E_FUEL" for _, row in same_case):
-                # In inline mode compare identical caps even if only one
+                # Compare identical diagnostic caps even if only one
                 # implementation exhausts the default budget.
                 plan.append([preflight(case, "diagnostic") for case in group])
         for turn in range(opts.rounds):
@@ -338,17 +398,20 @@ def run(opts):
             ordered = plan[rotation:] + plan[:rotation]
             if turn % 2:
                 ordered = list(reversed(ordered))
-            # Keep paired inline lanes adjacent; alternate their order.
+            # Keep paired lanes adjacent; alternate their order.
             for case, row in (item for group in ordered for item in
                               (reversed(group) if turn % 2 else group)):
+                guest, _ = guest_for(case)
                 try:
-                    result = invoke_case(binary, helper, scratch / str(count), wasm, case, row["phase"])
+                    result = invoke_case(binary, helper, scratch / str(count), guest, case, row["phase"])
                     ensure(stable_fields(result) == stable_fields(row["preflight"]),
                            "fuel, terminal outcome or output changed between trials")
                 except BenchmarkError as error:
                     raise BenchmarkError(f"{case.lane}/{case.name}/{row['phase']}: {error}") from error
                 count += 1
                 row["samples"].append(result)
+    ensure(sha256(binary) == CLI_SHA and sha256(helper) == helper_sha,
+           "CLI or wait4 helper changed during measurement")
     for row in log:
         row["summary"] = summarize(row["samples"])
     return {**metadata, "rounds": opts.rounds, "profiles": log}
@@ -361,13 +424,23 @@ def main():
                         help="trusted executable built from scripts/bench-rss.c")
     parser.add_argument("--output", type=Path, required=True, help="new JSON report (never overwritten)")
     parser.add_argument("--rounds", type=int, default=9, help="0 for one preflight run of each phase")
-    parser.add_argument("--inline-candidate", type=Path,
-                        help="compare a reviewed first-party csv.py against the pinned inline baseline")
+    compare = parser.add_mutually_exclusive_group()
+    compare.add_argument("--inline-candidate", type=Path,
+                         help="compare a reviewed first-party csv.py against the pinned inline baseline")
+    compare.add_argument("--guest-candidate", type=Path,
+                         help="compare the sealed Wasm rebuild using identical import csv scripts")
+    parser.add_argument("--guest-candidate-sha256",
+                        help="full lowercase SHA-256 of the sealed --guest-candidate")
     parser.add_argument("--sum-only", action="store_true",
                         help="measure only the separate 100-row count/sum reader control")
     opts = parser.parse_args()
     if not 0 <= opts.rounds <= 31:
         parser.error("rounds must be in 0..31")
+    if bool(opts.guest_candidate) != bool(opts.guest_candidate_sha256) or (
+        opts.guest_candidate_sha256 is not None
+        and not re.fullmatch(r"[0-9a-f]{64}", opts.guest_candidate_sha256)
+    ):
+        parser.error("--guest-candidate requires its full lowercase --guest-candidate-sha256")
     try:
         if opts.output.exists() or opts.output.is_symlink():
             raise BenchmarkError("output already exists")
