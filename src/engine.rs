@@ -281,6 +281,51 @@ impl Continuation {
     }
 }
 
+struct PreparedModule {
+    module: Module,
+    profile: GuestProfile,
+    uses_host: bool,
+}
+
+impl PreparedModule {
+    fn compile(wasm: &[u8], profile: GuestProfile) -> Result<Self> {
+        let mut config = Config::default();
+        config
+            .compilation_mode(CompilationMode::Eager)
+            .consume_fuel(true)
+            .allow_start_fn(false)
+            .ignore_custom_sections(true)
+            .enforced_limits(EnforcedLimits::strict())
+            .wasm_multi_memory(false)
+            .wasm_custom_page_sizes(false)
+            .wasm_tail_call(false)
+            .set_min_stack_height(4096)
+            .set_max_stack_height(MAX_VALUE_STACK)
+            .set_max_recursion_depth(512)
+            .set_max_cached_stacks(0);
+        let engine = Engine::new(&config);
+        let module = Module::new(&engine, wasm).map_err(|err| {
+            Error::new("E_MODULE", format!("invalid or unsupported module: {err}"))
+        })?;
+        let uses_host = check_module(&module, profile)?;
+        Ok(Self {
+            module,
+            profile,
+            uses_host,
+        })
+    }
+}
+
+/// A preparation scope for one admitted batch. Only the compiled-in Python
+/// interpreter can enter this slot. Discard it once the batch is prepared.
+#[cfg(feature = "embedded-python")]
+#[derive(Default)]
+pub(crate) struct EmbeddedPythonBatch {
+    interpreter: Option<PreparedModule>,
+    #[cfg(test)]
+    translations: usize,
+}
+
 pub(crate) struct Machine {
     name: String,
     millicores: u32,
@@ -321,7 +366,6 @@ impl Machine {
         source: Vec<u8>,
         #[cfg(feature = "connected-io")] endpoint: Option<Endpoint>,
     ) -> Result<Self> {
-        spec.validate()?;
         let profile = spec.runtime.into();
         #[cfg(feature = "connected-io")]
         let profile = if endpoint.is_some() {
@@ -329,35 +373,77 @@ impl Machine {
         } else {
             profile
         };
+        Self::validate_input(spec, &wasm, &source, profile)?;
+        // Files and connected jobs always get an independent engine.
+        let prepared = PreparedModule::compile(&wasm, profile)?;
+        drop(wasm);
+        Self::instantiate(
+            spec,
+            source,
+            &prepared,
+            #[cfg(feature = "connected-io")]
+            endpoint,
+        )
+    }
+
+    #[cfg(feature = "embedded-python")]
+    pub(crate) fn new_embedded_python(
+        spec: &Spec,
+        source: Vec<u8>,
+        batch: &mut EmbeddedPythonBatch,
+    ) -> Result<Self> {
+        if spec.runtime != crate::Runtime::Python {
+            return Err(Error::new(
+                "E_IMPORT",
+                "embedded Python requires the Python runtime",
+            ));
+        }
+        let wasm = crate::language::EMBEDDED_PYTHON_WASM;
+        let profile = GuestProfile::Python;
+        // Do this even on a hit: the effective initial-memory limit and
+        // input envelope are properties of this job, not of the compiled code.
+        Self::validate_input(spec, wasm, &source, profile)?;
+        let prepared = match &mut batch.interpreter {
+            Some(prepared) => prepared,
+            None => {
+                let compiled = PreparedModule::compile(wasm, profile)?;
+                #[cfg(test)]
+                {
+                    batch.translations += 1;
+                }
+                batch.interpreter.insert(compiled)
+            }
+        };
+        Self::instantiate(
+            spec,
+            source,
+            prepared,
+            #[cfg(feature = "connected-io")]
+            None,
+        )
+    }
+
+    fn validate_input(
+        spec: &Spec,
+        wasm: &[u8],
+        source: &[u8],
+        profile: GuestProfile,
+    ) -> Result<()> {
+        spec.validate()?;
         if wasm.len() > isolation::module_cap(spec) || source.len() > isolation::source_cap(spec) {
             return Err(Error::new("E_SIZE", "guest input exceeds its size limit"));
         }
+        preflight::check(wasm, spec, profile)
+    }
 
+    fn instantiate(
+        spec: &Spec,
+        source: Vec<u8>,
+        prepared: &PreparedModule,
+        #[cfg(feature = "connected-io")] endpoint: Option<Endpoint>,
+    ) -> Result<Self> {
+        let engine = prepared.module.engine();
         let memory_cap = isolation::linear_memory_cap(spec);
-        let mut config = Config::default();
-        config
-            .compilation_mode(CompilationMode::Eager)
-            .consume_fuel(true)
-            .allow_start_fn(false)
-            .ignore_custom_sections(true)
-            .enforced_limits(EnforcedLimits::strict())
-            .wasm_multi_memory(false)
-            .wasm_custom_page_sizes(false)
-            .wasm_tail_call(false)
-            .set_min_stack_height(4096)
-            .set_max_stack_height(MAX_VALUE_STACK)
-            .set_max_recursion_depth(512)
-            .set_max_cached_stacks(0);
-        // One engine per guest so translated bytecode is released along with
-        // the Store. There is no executable cache or cross-guest continuation.
-        preflight::check(&wasm, spec, profile)?;
-        let engine = Engine::new(&config);
-        let module = Module::new(&engine, &wasm).map_err(|err| {
-            Error::new("E_MODULE", format!("invalid or unsupported module: {err}"))
-        })?;
-        drop(wasm);
-        let uses_host = check_module(&module, profile)?;
-
         let mut logs = Vec::new();
         logs.try_reserve_exact(LOG_CAP)
             .map_err(|_| Error::new("E_MEMORY", "unable to reserve log buffer"))?;
@@ -369,7 +455,7 @@ impl Machine {
             .instances(1)
             .build();
         let mut store = Store::new(
-            &engine,
+            engine,
             State {
                 limits,
                 env: spec.env.clone(),
@@ -381,8 +467,8 @@ impl Machine {
             },
         );
         store.limiter(|s| &mut s.limits);
-        let instance = link(&engine, profile)?
-            .instantiate_and_start(&mut store, &module)
+        let instance = link(engine, prepared.profile)?
+            .instantiate_and_start(&mut store, &prepared.module)
             .map_err(|err| {
                 use wasmi::errors::{ErrorKind, InstantiationError, MemoryError, TableError};
                 let code = match err.kind() {
@@ -415,7 +501,7 @@ impl Machine {
                 Error::new(code, format!("could not instantiate module: {err}"))
             })?;
         let memory = instance.get_memory(&store, "memory");
-        if uses_host && memory.is_none() {
+        if prepared.uses_host && memory.is_none() {
             return Err(Error::new("E_ENTRY", "required memory export missing"));
         }
         let start = instance
@@ -700,6 +786,74 @@ mod tests {
         assert!((1..=100).contains(&reports[0].fuel_used));
         let mut no_data = [0u8; 4];
         assert_eq!(peer.read(&mut no_data).unwrap(), 0);
+    }
+
+    #[cfg(feature = "embedded-python")]
+    #[test]
+    fn embedded_code_lives_for_one_batch_and_never_shares_with_file_guests() {
+        let mut spec = spec(crate::DEFAULT_FUEL);
+        spec.runtime = Runtime::Python;
+        spec.env.insert("COLOR".into(), "red".into());
+        let mut batch = EmbeddedPythonBatch::default();
+        let first = Machine::new_embedded_python(&spec, b"print(1)".to_vec(), &mut batch).unwrap();
+        spec.env.insert("COLOR".into(), "blue".into());
+        let second = Machine::new_embedded_python(&spec, b"print(2)".to_vec(), &mut batch).unwrap();
+        assert_eq!(batch.translations, 1);
+        assert!(Engine::same(first.store.engine(), second.store.engine()));
+        assert_eq!(first.store.data().source, b"print(1)");
+        assert_eq!(second.store.data().source, b"print(2)");
+        assert_eq!(first.store.data().env["COLOR"], "red");
+        assert_eq!(second.store.data().env["COLOR"], "blue");
+
+        let file_guest = Machine::new(
+            &spec,
+            crate::language::EMBEDDED_PYTHON_WASM.to_vec(),
+            Vec::new(),
+        )
+        .unwrap();
+        assert!(!Engine::same(
+            first.store.engine(),
+            file_guest.store.engine()
+        ));
+        let other_batch =
+            Machine::new_embedded_python(&spec, Vec::new(), &mut EmbeddedPythonBatch::default())
+                .unwrap();
+        assert!(!Engine::same(
+            first.store.engine(),
+            other_batch.store.engine()
+        ));
+
+        let weak = first.store.engine().weak();
+        drop(batch);
+        drop(first);
+        assert!(weak.upgrade().is_some());
+        drop(second);
+        assert!(weak.upgrade().is_none());
+    }
+
+    #[cfg(feature = "embedded-python")]
+    #[test]
+    fn an_embed_cache_hit_does_not_skip_a_new_jobs_limits() {
+        let mut spec = spec(crate::DEFAULT_FUEL);
+        spec.runtime = Runtime::Python;
+        let mut batch = EmbeddedPythonBatch::default();
+        Machine::new_embedded_python(&spec, Vec::new(), &mut batch).unwrap();
+        let oversized_source = vec![b'a'; isolation::source_cap(&spec) + 1];
+        let error = Machine::new_embedded_python(&spec, oversized_source, &mut batch)
+            .err()
+            .expect("source must be bounded even on a hit");
+        assert_eq!(error.code, "E_SIZE");
+        spec.limits.memory = 1;
+        let error = Machine::new_embedded_python(&spec, Vec::new(), &mut batch)
+            .err()
+            .expect("validate every spec");
+        assert_eq!(error.code, "E_CONFIG");
+        spec.runtime = Runtime::Wasm;
+        let error = Machine::new_embedded_python(&spec, Vec::new(), &mut batch)
+            .err()
+            .expect("reject non-Python profiles");
+        assert_eq!(error.code, "E_IMPORT");
+        assert_eq!(batch.translations, 1);
     }
 
     #[test]

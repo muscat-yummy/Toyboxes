@@ -1,9 +1,22 @@
 use crate::{Error, Limits, Report, Result, Spec, engine, isolation::Pool, language};
 use std::collections::BTreeMap;
 
-pub(crate) fn machine(spec: &Spec) -> Result<engine::Machine> {
-    let (wasm, source) = language::load(spec)?;
-    engine::Machine::new(spec, wasm, source)
+/// Prepare only after the caller reserves the entire batch. This scratch
+/// object never outlives construction: the scheduler gets Stores, not a
+/// handle retaining an unused compiled module for the entire batch.
+pub(crate) fn machines(specs: &[Spec]) -> Result<Vec<engine::Machine>> {
+    #[cfg(feature = "embedded-python")]
+    let mut prepared = engine::EmbeddedPythonBatch::default();
+    specs
+        .iter()
+        .map(|spec| match language::load(spec)? {
+            language::Loaded::Owned { wasm, source } => engine::Machine::new(spec, wasm, source),
+            #[cfg(feature = "embedded-python")]
+            language::Loaded::EmbeddedPython { source } => {
+                engine::Machine::new_embedded_python(spec, source, &mut prepared)
+            }
+        })
+        .collect()
 }
 
 /// Embedded, in-process resource pool with no writable home directory.
@@ -49,7 +62,7 @@ impl Session {
     /// already used at scheduling boundaries. Return true to cancel it.
     pub fn run(&self, specs: &[Spec], stop: impl FnMut(&str, u64) -> bool) -> Result<Vec<Report>> {
         let mut leases = self.admit(specs)?;
-        let jobs = specs.iter().map(machine).collect::<Result<Vec<_>>>()?;
+        let jobs = machines(specs)?;
         Ok(engine::schedule(jobs, stop, |report| {
             leases.remove(&report.name);
         }))

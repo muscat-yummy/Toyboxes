@@ -68,9 +68,10 @@ def failure_label(response):
     return repr(code) if isinstance(code, str) else "unknown error"
 
 
-def cli(binary, args, directory, env, timeout):
+def cli(binary, args, directory, env, timeout, helper=None):
     action = args[0]
-    rc, out, _ = invoke([binary, *args, "--json"], directory, env, timeout)
+    argv = [binary, *args, "--json"]
+    rc, out, _ = invoke([helper, *argv] if helper else argv, directory, env, timeout)
     response = envelope(out, action)
     if rc != 0 or response["ok"] is not True:
         raise BenchmarkError(f"{action} exited {rc}: {failure_label(response)}")
@@ -81,7 +82,7 @@ def core_string(millicores):
     return f"{millicores // 1000}.{millicores % 1000:03d}core"
 
 
-def register(binary, directory, env, options, count, guest_name):
+def register(binary, directory, env, options, count, guest_name, helper=None):
     memory = options.memory_mib * MIB
     storage = options.storage_kib * KIB
     cpu = options.cpu_millicores
@@ -89,7 +90,7 @@ def register(binary, directory, env, options, count, guest_name):
         binary,
         ["init", "--memory", f"{count * memory}B", "--storage", f"{count * storage}B",
          "--cpu", core_string(count * cpu)],
-        directory, env, options.timeout,
+        directory, env, options.timeout, helper,
     )
     expected = {"memory": count * memory, "storage": count * storage, "cpu": count * cpu}
     if result != expected:
@@ -104,7 +105,7 @@ def register(binary, directory, env, options, count, guest_name):
             'filesystem = "private"\nnetwork = "deny"\n',
             encoding="utf-8",
         )
-        cli(binary, ["create", manifest.name], directory, env, options.timeout)
+        cli(binary, ["create", manifest.name], directory, env, options.timeout, helper)
     return names, expected
 
 

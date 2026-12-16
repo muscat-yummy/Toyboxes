@@ -7,6 +7,9 @@
 ## Run and embed
 
 - [Alpha acceptance map](docs/acceptance.md): supported targets, verification evidence, gaps and the next release gate.
+- [Engine week](docs/engine-week.md) and [edited engineering log](agents.log): evidence and decisions.
+- [Batch preparation experiment](docs/embedded-batch-review.md): exact embedded interpreter only; independent guest state.
+- [Dispatch alternatives](docs/dispatch-alternatives.md): no-JIT comparison and contract checks.
 
 - [README](README.md): install and first guest.
 - [日本語](docs/quickstart.ja.md): インストールと実行例。

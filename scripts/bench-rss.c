@@ -33,6 +33,8 @@ int main(int argc, char **argv) {
         perror("wait4");
         return 1;
     }
-    fprintf(stderr, "maxrss_kib=%ld\n", usage.ru_maxrss);
+    long long cpu_us = ((long long)usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) * 1000000
+        + usage.ru_utime.tv_usec + usage.ru_stime.tv_usec;
+    fprintf(stderr, "maxrss_kib=%ld\nchild_cpu_us=%lld\n", usage.ru_maxrss, cpu_us);
     return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
 }

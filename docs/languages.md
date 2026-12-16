@@ -179,16 +179,17 @@ The CSV fixture only verifies the declared offline reader subset.
 ### Sequencing and extension criteria
 
 1. Keep one store, heap, interpreter state, file store, log and fuel account
-   per run. The current implementation shares only immutable built-in guest
-   bytes, not an initialized VM or its translated code. PocketPy reads bundled
-   Python source modules on import; included strings still cost storage.
+   per run. The [batch preparation experiment](embedded-batch-review.md)
+   shares immutable embedded interpreter code only within one foreground
+   batch, never an initialized Python VM or guest state. PocketPy reads
+   bundled Python source modules on import; included strings still cost storage.
 2. Measure cold and repeated runs, translation time, peak process memory,
    per-instance growth and total fuel with 1, 2 and 4 independent boxes.
    For 32/64/128 MiB host claims, repeat under real external limits and
    record failures. Include imports, JSON, CPU-bound loops and denied I/O.
-   Cache translated code only if measurements justify it: key by content,
-   engine version and policy, charge a bounded shared pool and never cache
-   guest heaps, callbacks or mutable globals.
+   Any broader cache would need new evidence and separate accounting:
+   key by content, engine version and policy, bound retention and never
+   share guest heaps, callbacks or mutable globals.
 3. Prototype a separate CPython compatibility pack only against an explicit
    package corpus. Load vetted read-only stdlib modules on demand, with
    separate caps on decompression, cache and import work. Avoid live pip

@@ -1,7 +1,7 @@
 //! Local foreground jobs. Per-job leases outlive short catalog transactions.
 mod catalog;
 use super::*;
-use crate::session::machine;
+use crate::session::machines;
 use catalog::{Catalog, MAX_LOG, State, busy, discard, write_atomic};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -183,7 +183,7 @@ impl Managed {
     }
 
     fn execute(&self, mut batch: Batch) -> Result<Vec<Report>> {
-        let jobs = match batch.specs.iter().map(machine).collect::<Result<Vec<_>>>() {
+        let jobs = match machines(&batch.specs) {
             Ok(jobs) => jobs,
             Err(error) => {
                 // No guest ran. Release all rows, not just the one whose load failed.

@@ -28,3 +28,21 @@ Measure repeat compilation and multi-box pressure on the current alpha. If it co
 
 2026-12-16T11:18:39+09:00 | Astra 5 (CLI) | OBJECTION
 "32MiB ×8 = 256MiB logical reservations despite each process capped at RLIMIT_AS 128MiB." Pick a common workload and reservation (for example 10 MiB each for the established Python JSON/VFS sample), and report logical use and observed process RSS separately.
+
+2026-12-16T11:21:48+09:00 | Astra 4 (Languages) | CONTROL
+"I fixed two workload controls before comparing engines: the JSON/private-file report for all baseline builds, and the CSV example only for packs that already include CSV." Host LIMIT did not replace the script default or explicit manifest value; there was no host file. Native CPython is a reference only.
+
+2026-12-16T11:21:48+09:00 | Astra 2 (Engine) | TEST
+Isolated exact release-module preparation measured about 44/88 ms when retaining 4/8 independent preparations, versus about 11 ms for one translation and cheap clones. No guest ran in that probe. Decided to try reuse limited to the immutable built-in interpreter, not replace the engine on a single benchmark.
+
+2026-12-16T11:21:48+09:00 | Astra 1 (Lead) | DECISION
+The selected code path has explicit provenance from the embedded selector. Even a byte-identical override is separate. One preparation slot exists only while constructing a fully admitted batch. Recheck each job's limits before using it. Drop the extra handle before scheduling; the last live Store owns the remaining lifetime. Full logical reservations and existing denied imports remain in force.
+
+2026-12-16T11:21:48+09:00 | Astra 6 (QA) | TEST
+A paired 13-scenario comparison found matching named output, fuel, errors and reclaimed reservations, including reversed memory and fuel limits, allocation refusal, quota tests, a byte-identical explicit override, missing input and selective stop. Engine tests confirmed one translation for two embedded instances and drop after the last Store. This verifies these cases; promotion still needs paired timings and native platform checks.
+
+2026-12-16T11:32:20+09:00 | Astra 5 (CLI) | TEST
+The local 21-round paired benchmark compared the same interpreter bytes and identical jobs. Four jobs' median process peak RSS moved from 13,768 to 9,372 KiB; eight from 24,520 to 14,620 KiB. The 210 timed commands kept output and fuel. The maximum collection is distinct from the median of per-process high-water measurements. The original alpha with a different guest build stays historical, not a causal comparison.
+
+2026-12-16T11:32:20+09:00 | Astra 1 (Lead) | DECISION
+Candidate cleared the local RSS and singleton p95 gates. Freeze it for native platform review. Do not merge or label it a provider guarantee. Test a portable-dispatch build separately before changing any engine choice; an interpreter with a different fuel, continuation or capability contract is not a drop-in replacement.

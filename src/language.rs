@@ -3,10 +3,29 @@ use crate::isolation::{module_cap, source_cap};
 use crate::{Error, Result, Runtime, Spec, read_capped};
 use std::{env, path::PathBuf};
 
-pub(crate) fn load(spec: &Spec) -> Result<(Vec<u8>, Vec<u8>)> {
+/// Only this exact immutable interpreter may use batch-local preparation.
+/// Operator paths (including byte-identical overrides) never pick this variant.
+#[cfg(feature = "embedded-python")]
+pub(crate) const EMBEDDED_PYTHON_WASM: &[u8] = include_bytes!("../runtimes/python/pocketpy.wasm");
+
+pub(crate) enum Loaded {
+    Owned {
+        wasm: Vec<u8>,
+        source: Vec<u8>,
+    },
+    #[cfg(feature = "embedded-python")]
+    EmbeddedPython {
+        source: Vec<u8>,
+    },
+}
+
+pub(crate) fn load(spec: &Spec) -> Result<Loaded> {
     let cap = module_cap(spec);
     match spec.runtime {
-        Runtime::Wasm => Ok((read_capped(&spec.entry, cap)?, Vec::new())),
+        Runtime::Wasm => Ok(Loaded::Owned {
+            wasm: read_capped(&spec.entry, cap)?,
+            source: Vec::new(),
+        }),
         Runtime::Python => {
             let source = read_capped(&spec.entry, source_cap(spec))?;
             if source.contains(&0) || std::str::from_utf8(&source).is_err() {
@@ -15,48 +34,79 @@ pub(crate) fn load(spec: &Spec) -> Result<(Vec<u8>, Vec<u8>)> {
                     "Python source must be UTF-8 without NUL bytes",
                 ));
             }
-            Ok((python_guest(cap)?, source))
+            load_python(
+                source,
+                cap,
+                env::var_os("TOYBOXES_PYTHON").map(PathBuf::from),
+            )
         }
     }
 }
 
-fn python_guest(cap: usize) -> Result<Vec<u8>> {
-    // Operator configuration, not the guest's env table. An explicit but
-    // unusable override must fail, even when there is a built-in interpreter.
-    if let Some(path) = env::var_os("TOYBOXES_PYTHON") {
-        let path = PathBuf::from(path);
-        if !path.is_absolute() {
-            return Err(Error::new(
-                "E_PYTHON_RUNTIME",
-                "TOYBOXES_PYTHON must be an absolute path to a Wasm guest",
-            ));
-        }
-        return read_capped(&path, cap).map_err(|err| match err.code.as_str() {
-            "E_IO" => Error::new(
-                "E_PYTHON_RUNTIME",
-                "cannot read the configured Python guest",
-            ),
-            _ => err,
+fn load_python(source: Vec<u8>, cap: usize, override_path: Option<PathBuf>) -> Result<Loaded> {
+    // Even a byte-identical override has independent preparation. Explicit
+    // but unusable overrides fail closed rather than choosing the embedded path.
+    if let Some(path) = override_path {
+        return Ok(Loaded::Owned {
+            wasm: read_override(path, cap)?,
+            source,
         });
     }
     #[cfg(feature = "embedded-python")]
     {
-        const GUEST: &[u8] = include_bytes!("../runtimes/python/pocketpy.wasm");
-        if GUEST.len() > cap {
+        if EMBEDDED_PYTHON_WASM.len() > cap {
             return Err(Error::new(
                 "E_SIZE",
                 "Python guest exceeds the module budget",
             ));
         }
-        let mut wasm = Vec::new();
-        wasm.try_reserve_exact(GUEST.len())
-            .map_err(|_| Error::new("E_MEMORY", "Python guest allocation failed"))?;
-        wasm.extend_from_slice(GUEST);
-        Ok(wasm)
+        Ok(Loaded::EmbeddedPython { source })
     }
     #[cfg(not(feature = "embedded-python"))]
     Err(Error::new(
         "E_PYTHON_RUNTIME",
         "no embedded Python guest; provide TOYBOXES_PYTHON or build with embedded-python",
     ))
+}
+
+fn read_override(path: PathBuf, cap: usize) -> Result<Vec<u8>> {
+    if !path.is_absolute() {
+        return Err(Error::new(
+            "E_PYTHON_RUNTIME",
+            "TOYBOXES_PYTHON must be an absolute path to a Wasm guest",
+        ));
+    }
+    read_capped(&path, cap).map_err(|err| match err.code.as_str() {
+        "E_IO" => Error::new(
+            "E_PYTHON_RUNTIME",
+            "cannot read the configured Python guest",
+        ),
+        _ => err,
+    })
+}
+
+#[cfg(all(test, feature = "embedded-python"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_builtin_selector_earns_embedded_provenance() {
+        let cap = 2 << 20;
+        let pack = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("runtimes/python/pocketpy.wasm");
+        match load_python(vec![b'a'], cap, Some(pack)).unwrap() {
+            Loaded::Owned { wasm, source } => {
+                assert_eq!(wasm, EMBEDDED_PYTHON_WASM);
+                assert_eq!(source, b"a");
+            }
+            Loaded::EmbeddedPython { .. } => panic!("a file override cannot borrow the cache"),
+        }
+        assert!(matches!(
+            load_python(Vec::new(), cap, None).unwrap(),
+            Loaded::EmbeddedPython { .. }
+        ));
+        let rejection = load_python(Vec::new(), cap, Some(PathBuf::from("relative.wasm")))
+            .err()
+            .expect("never fall back after an explicit failure");
+        assert_eq!(rejection.code, "E_PYTHON_RUNTIME");
+    }
 }

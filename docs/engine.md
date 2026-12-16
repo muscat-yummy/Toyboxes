@@ -6,12 +6,11 @@ WebAssembly, validates and translates it to internal interpreter bytecode,
 and does not generate native machine code or require JIT permission. It
 does not execute native binaries or provide a WASI system interface.
 
-Each execution has its own Wasmi engine, store, memory, and private host
-state. Releasing a guest also releases its interpreter state and translated
-bytecode. ToyBoxes validates at most 2 MiB of module bytes per box,
-checks module shape before translation, ignores custom sections, and enables Wasmi's [strict parser and translator
-limits](https://docs.rs/wasmi/2.0.6/wasmi/struct.EnforcedLimits.html), and
-eagerly translates before scheduling. A Wasm start section is forbidden:
+Each execution has its own Wasmi store, memory, linker, and host state.
+ToyBoxes validates at most 2 MiB of module bytes per box and checks module
+shape before translation. It ignores custom sections and enables Wasmi's
+[strict parser and translator limits](https://docs.rs/wasmi/2.0.6/wasmi/struct.EnforcedLimits.html).
+Translation is eager and finishes before scheduling. A Wasm start section is forbidden:
 export a function named `_start` of type `() -> ()`. Imports require an
 exported memory named `memory`. This configuration supports one wasm32
 linear memory with 64 KiB pages, one table with at most 4,096 elements, a
@@ -27,6 +26,27 @@ granting them. Denied initial memory and table allocation fail program
 admission. Unavailable guest `memory.grow` or `table.grow` behaves as
 specified by Wasm, returning `-1`. See [Isolation](isolation.md) for the
 linear-memory budget calculation and the limits of logical pooling.
+
+## Embedded Python code reuse
+
+An admitted batch with multiple jobs using the compiled-in PocketPy interpreter
+translates that exact bytecode once. Reuse does not apply to Wasm files,
+`TOYBOXES_PYTHON` overrides, or connected SDK jobs. Even if a supplied file is
+byte-for-byte identical to the embedded interpreter, it gets its own engine.
+Nothing is retained to serve a later batch, on disk or in memory.
+
+Each job is validated and preflighted independently, including its source
+limit and initial linear-memory limit. It receives a fresh store, instance,
+linker, memory, environment, private files, and log buffer. Stacks and fuel
+are per execution. Preparing one job cannot run its `_start` before the rest
+of the batch has been prepared.
+
+The scoped preparation reference is dropped before scheduling. The last live
+job using the shared code keeps it alive; its release does not depend on
+later batches. Releasing an earlier job drops that job's own state and
+returns its lease while the shared interpreter code remains available to
+its peers. Logical reservations, CPU pacing, and limits are unchanged.
+Reuse does not imply a hard RSS bound or grant capacity for extra jobs.
 
 ## Fuel and scheduling
 
