@@ -5,6 +5,11 @@ test instance the operator controls. It does not require credentials, a bot
 token, a network listener, package installation or an existing application.
 Do not stop a shared or production instance to run it.
 
+The separate [Linux parallel-owner study](bench-parallel-owners.md)
+compares one and several foreground owners in the **same** shared pool
+and checks independent admission, stop and interruption. It is local
+evidence, not verification of this provider procedure.
+
 ## Environment
 
 Use a trusted [portable ZIP](install.md) or build on a compatible machine
