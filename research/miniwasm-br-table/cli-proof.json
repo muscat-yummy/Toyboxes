@@ -1,0 +1,266 @@
+{
+  "parent": "e8e6b8cfe71cd39202c0648cd4030f9949a950db",
+  "host": "native_linux_x86_64_nonroot",
+  "rustc": "rustc 1.100.1 (20ddd01716)",
+  "wasmi_reference_version": "2.0.6",
+  "per_process_address_space_mib": 128,
+  "source_sha256": {
+    "examples/miniwasm/decode.rs": "e5884d4a1ca428522703f1b8c20f48b5a2afc1c86f0099365e00b65f5eeeafc9",
+    "examples/miniwasm/ir.rs": "51f41e7bbdc9bcf999047c7a1a06d593102317678f2339f18fb00d02316f30ae",
+    "examples/miniwasm/vm.rs": "91708813a3d6fcbde22c4ea8c73db5372b240dece92113c348878f51156c3c53",
+    "examples/miniwasm/conformance.rs": "091c4dd050f540af173b5dc17b01c01cad2b9d987c5185a7df62863c4e27d6b3",
+    "examples/miniwasm-fixtures/duration-seconds.wat": "631b137a60f79159cac5d58735966b9d150e42c19e069c1cb792a5adc433b759",
+    "Cargo.lock": "8c9620ac8e4295cce948ae2a4c002cfa04c7bdaa96d37b94d63dee84428a1b05"
+  },
+  "executables_sha256": {
+    "assemble": "a3f54d37d5ebc5bf5e7782d9754205e9a7a83602b5aeee3262a26bf486205331",
+    "miniwasm": "f530dc6dcc2337be6b2ff563bb2dd26c217e3368b39477989dcdd8798a52fdc7",
+    "miniwasm-reference": "91da9e8f4485ac7e9be21e8b243dbd612856c67e525ba2a8ca1d393fb3bcd5c2"
+  },
+  "wasm": {
+    "sha256": "f4960717b2e991416c8e3d6abbcaeab6c928af58214994c9e04980a2746a47e3",
+    "bytes": 78
+  },
+  "cases": [
+    {
+      "args": [
+        2,
+        0
+      ],
+      "expected": {
+        "kind": "returned",
+        "type": "i64",
+        "value": "120"
+      },
+      "miniwasm": {
+        "engine": "miniwasm",
+        "fuel_unit": "miniwasm_ir_step",
+        "fuel_budget_per_run": 10,
+        "fuel_used_per_run": 10,
+        "outcome": {
+          "kind": "returned",
+          "type": "i64",
+          "value": "120"
+        }
+      },
+      "wasmi_reference": {
+        "engine": "wasmi",
+        "fuel_unit": "wasmi_cost_unit",
+        "fuel_budget_per_run": 100000,
+        "fuel_used_per_run": 12,
+        "outcome": {
+          "kind": "returned",
+          "type": "i64",
+          "value": "120"
+        }
+      },
+      "one_below": {
+        "engine": "miniwasm",
+        "fuel_unit": "miniwasm_ir_step",
+        "fuel_budget_per_run": 9,
+        "fuel_used_per_run": 9,
+        "outcome": {
+          "kind": "fuel_exhausted"
+        }
+      }
+    },
+    {
+      "args": [
+        -2,
+        1
+      ],
+      "expected": {
+        "kind": "returned",
+        "type": "i64",
+        "value": "-7200"
+      },
+      "miniwasm": {
+        "engine": "miniwasm",
+        "fuel_unit": "miniwasm_ir_step",
+        "fuel_budget_per_run": 10,
+        "fuel_used_per_run": 10,
+        "outcome": {
+          "kind": "returned",
+          "type": "i64",
+          "value": "-7200"
+        }
+      },
+      "wasmi_reference": {
+        "engine": "wasmi",
+        "fuel_unit": "wasmi_cost_unit",
+        "fuel_budget_per_run": 100000,
+        "fuel_used_per_run": 12,
+        "outcome": {
+          "kind": "returned",
+          "type": "i64",
+          "value": "-7200"
+        }
+      }
+    },
+    {
+      "args": [
+        2,
+        2
+      ],
+      "expected": {
+        "kind": "returned",
+        "type": "i64",
+        "value": "172800"
+      },
+      "miniwasm": {
+        "engine": "miniwasm",
+        "fuel_unit": "miniwasm_ir_step",
+        "fuel_budget_per_run": 10,
+        "fuel_used_per_run": 10,
+        "outcome": {
+          "kind": "returned",
+          "type": "i64",
+          "value": "172800"
+        }
+      },
+      "wasmi_reference": {
+        "engine": "wasmi",
+        "fuel_unit": "wasmi_cost_unit",
+        "fuel_budget_per_run": 100000,
+        "fuel_used_per_run": 12,
+        "outcome": {
+          "kind": "returned",
+          "type": "i64",
+          "value": "172800"
+        }
+      }
+    },
+    {
+      "args": [
+        9223372036854775807,
+        1
+      ],
+      "expected": {
+        "kind": "returned",
+        "type": "i64",
+        "value": "-3600"
+      },
+      "miniwasm": {
+        "engine": "miniwasm",
+        "fuel_unit": "miniwasm_ir_step",
+        "fuel_budget_per_run": 10,
+        "fuel_used_per_run": 10,
+        "outcome": {
+          "kind": "returned",
+          "type": "i64",
+          "value": "-3600"
+        }
+      },
+      "wasmi_reference": {
+        "engine": "wasmi",
+        "fuel_unit": "wasmi_cost_unit",
+        "fuel_budget_per_run": 100000,
+        "fuel_used_per_run": 12,
+        "outcome": {
+          "kind": "returned",
+          "type": "i64",
+          "value": "-3600"
+        }
+      }
+    },
+    {
+      "args": [
+        2,
+        3
+      ],
+      "expected": {
+        "kind": "trap",
+        "reason": "unreachable"
+      },
+      "miniwasm": {
+        "engine": "miniwasm",
+        "fuel_unit": "miniwasm_ir_step",
+        "fuel_budget_per_run": 7,
+        "fuel_used_per_run": 7,
+        "outcome": {
+          "kind": "trap",
+          "reason": "unreachable"
+        }
+      },
+      "wasmi_reference": {
+        "engine": "wasmi",
+        "fuel_unit": "wasmi_cost_unit",
+        "fuel_budget_per_run": 100000,
+        "fuel_used_per_run": 12,
+        "outcome": {
+          "kind": "trap",
+          "reason": "unreachable"
+        }
+      },
+      "one_below": {
+        "engine": "miniwasm",
+        "fuel_unit": "miniwasm_ir_step",
+        "fuel_budget_per_run": 6,
+        "fuel_used_per_run": 6,
+        "outcome": {
+          "kind": "fuel_exhausted"
+        }
+      }
+    },
+    {
+      "args": [
+        2,
+        -1
+      ],
+      "expected": {
+        "kind": "trap",
+        "reason": "unreachable"
+      },
+      "miniwasm": {
+        "engine": "miniwasm",
+        "fuel_unit": "miniwasm_ir_step",
+        "fuel_budget_per_run": 7,
+        "fuel_used_per_run": 7,
+        "outcome": {
+          "kind": "trap",
+          "reason": "unreachable"
+        }
+      },
+      "wasmi_reference": {
+        "engine": "wasmi",
+        "fuel_unit": "wasmi_cost_unit",
+        "fuel_budget_per_run": 100000,
+        "fuel_used_per_run": 12,
+        "outcome": {
+          "kind": "trap",
+          "reason": "unreachable"
+        }
+      }
+    },
+    {
+      "args": [
+        2,
+        -2147483648
+      ],
+      "expected": {
+        "kind": "trap",
+        "reason": "unreachable"
+      },
+      "miniwasm": {
+        "engine": "miniwasm",
+        "fuel_unit": "miniwasm_ir_step",
+        "fuel_budget_per_run": 7,
+        "fuel_used_per_run": 7,
+        "outcome": {
+          "kind": "trap",
+          "reason": "unreachable"
+        }
+      },
+      "wasmi_reference": {
+        "engine": "wasmi",
+        "fuel_unit": "wasmi_cost_unit",
+        "fuel_budget_per_run": 100000,
+        "fuel_used_per_run": 12,
+        "outcome": {
+          "kind": "trap",
+          "reason": "unreachable"
+        }
+      }
+    }
+  ]
+}

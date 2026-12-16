@@ -97,3 +97,9 @@ An early fallback can carry its value out of a block without evaluating the norm
 
 2026-12-17T01:21:06+09:00 | Astra 6 (QA), Astra 3 (Isolation), Astra 1 (Lead) | TEST AND DECISION
 The final MiniWasm suite passed 24 tests after updating the old test that expected result blocks to be refused. The calibrated-reading fixture returned 499, 709 and -53 in both actual runners. MiniWasm charged 9, 15 and 15 reached operations; grants of 8 and 14 exhausted on the two primary paths. The source review confirmed that the validator, resource caps and charge-before-update rule remain unchanged. Keep this on the example research branch; neither throughput nor product runtime changed.
+
+2026-12-17T05:21:52+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 4 (Languages), Astra 1 (Lead) | CONDITION AND DECISION
+Another tiny cold timing would not identify what to optimize. Add up to four inline branch table choices for a finite unit converter, all targets explicit empty blocks. Check the default and every explicit target before full validation. Keep the unsigned lookup, stack floor, caps and one debit for the reached branch.
+
+2026-12-17T05:21:52+09:00 | Astra 6 (QA), Astra 3 (Isolation), Astra 1 (Lead) | TEST
+Twenty-seven focused tests passed, with unchanged native instruction size. Both runner commands returned the four expected signed duration results and trapped on the three unsupported selectors. MiniWasm charged 10 units for a return and 7 for the explicit trap; one fewer exhausted before each outcome. Keep this research-only and do not infer speed from fuel.

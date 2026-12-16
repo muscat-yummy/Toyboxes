@@ -96,6 +96,10 @@ pub(super) enum Op {
     End,
     Br(u8),
     BrIf(u8),
+    BrTable {
+        depths: [u8; 4],
+        default: u8,
+    },
     Return,
     Halt,
 }

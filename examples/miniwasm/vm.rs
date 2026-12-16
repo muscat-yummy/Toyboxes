@@ -253,6 +253,22 @@ impl<'p> Vm<'p> {
                     self.branch(depth)?;
                 }
             }
+            Op::BrTable { depths, default } => {
+                let selector = self.i32()? as u32;
+                let depth = usize::try_from(selector)
+                    .ok()
+                    .and_then(|index| depths.get(index))
+                    .copied()
+                    .unwrap_or(default);
+                let index = self
+                    .depth
+                    .checked_sub(usize::from(depth) + 1)
+                    .ok_or(Trap::Internal)?;
+                if self.labels.get(index).map(|label| label.kind) != Some(Kind::Block(None)) {
+                    return Err(Trap::Internal);
+                }
+                self.branch(depth)?;
+            }
             Op::Return | Op::Halt => {
                 if matches!(op, Op::Halt) && (self.depth != 0 || self.height != 1) {
                     return Err(Trap::Internal);

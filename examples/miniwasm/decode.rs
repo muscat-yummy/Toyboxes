@@ -172,6 +172,19 @@ fn lower_body(body: FunctionBody<'_>, sig: &mut Signature) -> Result<Vec<Op>> {
                 patch_end(&mut ops, labels[depth], pc)?;
                 Op::End
             }
+            Operator::BrTable { targets } => {
+                if targets.len() > 4 {
+                    return Err(DecodeError::Unsupported);
+                }
+                let checked_depth = |relative| table_depth(&ops, &labels[..depth], relative);
+                let default = checked_depth(targets.default())?;
+                // Padding with the default keeps all unused slots equivalent.
+                let mut depths = [default; 4];
+                for (slot, relative) in depths.iter_mut().zip(targets.targets()) {
+                    *slot = checked_depth(relative.map_err(malformed)?)?;
+                }
+                Op::BrTable { depths, default }
+            }
             ref branch @ (Operator::Br { relative_depth } | Operator::BrIf { relative_depth }) => {
                 if relative_depth > depth as u32 {
                     return Err(DecodeError::Invalid);
@@ -205,6 +218,20 @@ fn lower_body(body: FunctionBody<'_>, sig: &mut Signature) -> Result<Vec<Op>> {
         return Err(DecodeError::Invalid);
     }
     Ok(ops)
+}
+
+fn table_depth(ops: &[Op], labels: &[Label], relative: u32) -> Result<u8> {
+    if relative > labels.len() as u32 {
+        return Err(DecodeError::Invalid);
+    }
+    if relative == labels.len() as u32 {
+        return Err(DecodeError::Unsupported);
+    }
+    let target = labels[labels.len() - 1 - relative as usize];
+    if !matches!(ops.get(target.opener), Some(Op::Block { result: None, .. })) {
+        return Err(DecodeError::Unsupported);
+    }
+    Ok(relative as u8)
 }
 
 fn scalar_result(blockty: BlockType) -> Result<Option<IntType>> {

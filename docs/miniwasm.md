@@ -160,6 +160,39 @@ and [CLI receipt](../research/miniwasm-result-block/cli-proof.json).
 Wasmi fuel is not comparable to MiniWasm instruction counts. No speed
 was measured. This example uses no imports, memory or runtime capabilities.
 
+## Example: convert a duration to seconds
+
+The [duration fixture](../examples/miniwasm-fixtures/duration-seconds.wat)
+uses `br_table` to choose minutes, hours or days from an i32 unit index.
+The input and output are signed i64; multiplication wraps modulo 2^64.
+Out-of-range indices, including negative indices interpreted as unsigned,
+take the default branch and trap at an explicit `unreachable`. All four
+destinations are explicit empty blocks.
+
+```sh
+cargo +1.100.1 run --locked --example assemble -- examples/miniwasm-fixtures/duration-seconds.wat duration-seconds.wasm
+cargo +1.100.1 run --locked --example miniwasm -- duration-seconds.wasm --fuel 10 --runs 1 -- 2 0
+```
+
+| Arguments: duration, unit | Expected i64 result or trap | Expected MiniWasm units |
+| --- | ---: | ---: |
+| `2 0` | 120 | 10 |
+| `-2 1` | -7200 | 10 |
+| `2 2` | 172800 | 10 |
+| `9223372036854775807 1` | -3600 | 10 |
+| `2 -1` | unreachable | 7 |
+
+The table dispatch is one reached operation. It skips the selected
+block's `end`, and the handler's explicit `return` skips the synthetic
+Halt. Both actual runners agreed on four returns and three default
+traps with the same 78-byte module on Linux x86-64. Nine units on a
+return path and six on a trap path exhausted before completing.
+The focused suite passed 27 tests; the native decoded operation
+remained 16 bytes with 8-byte alignment. See the
+[preregistered gate](../research/miniwasm-br-table/preregister.md) and
+[CLI receipt](../research/miniwasm-br-table/cli-proof.json).
+Wasmi fuel counts are not comparable; no timings were taken.
+
 ## Comparison and adoption gate
 
 Compare only the same reviewed Wasm bytes and signed integer inputs, in

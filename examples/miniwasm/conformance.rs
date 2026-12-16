@@ -898,3 +898,68 @@ fn calibrated_reading_matches_wasmi_with_exact_branch_charges() {
         assert_eq!(terminal(vm.advance(1)), (0, Some(expected)));
     }
 }
+
+#[test]
+fn br_table_bounded_default_and_four_entries_preserve_prefix() {
+    for labels in ["0", "0 0 0 0 0"] {
+        let bytes = module(
+            "i32",
+            &format!(
+                "i32.const 40 block i32.const 99 i32.const 0 br_table {labels} end i32.const 2 i32.add"
+            ),
+        );
+        let expected = i32_result(42);
+        assert_eq!(reference(&bytes, &[]), expected);
+        let program = decode(&bytes).unwrap();
+        for grant in [1, 7, LIMIT] {
+            assert_eq!(run_with_grants(&program, &[], grant), (8, expected));
+        }
+    }
+}
+
+#[test]
+fn br_table_rejects_valid_out_of_profile_counts_and_destinations() {
+    for body in [
+        "block i32.const 0 br_table 0 0 0 0 0 0 end i32.const 42",
+        "loop i32.const 0 br_table 0 end i32.const 42",
+        "i32.const 1 if i32.const 0 br_table 0 end i32.const 42",
+        "block (result i32) i32.const 42 i32.const 0 br_table 0 end",
+        "i32.const 42 i32.const 0 br_table 0",
+    ] {
+        let bytes = module("i32", body);
+        assert!(
+            Module::new(&Engine::default(), &bytes[..]).is_ok(),
+            "{body}"
+        );
+        assert!(
+            matches!(decode(&bytes), Err(DecodeError::Unsupported)),
+            "{body}"
+        );
+    }
+}
+
+#[test]
+fn duration_table_matches_wasmi_with_exact_reached_fuel() {
+    let bytes = wat::parse_str(include_str!("../miniwasm-fixtures/duration-seconds.wat")).unwrap();
+    let program = decode(&bytes).unwrap();
+    for (duration, unit, fuel, expected) in [
+        (2, 0, 10, i64_result(120)),
+        (-2, 1, 10, i64_result(-7200)),
+        (2, 2, 10, i64_result(172800)),
+        (i64::MAX, 1, 10, i64_result(-3600)),
+        (2, 3, 7, Outcome::Unreachable),
+        (2, -1, 7, Outcome::Unreachable),
+        (2, i32::MIN, 7, Outcome::Unreachable),
+    ] {
+        let args = [Value::I64(duration), Value::I32(unit)];
+        assert_eq!(reference(&bytes, &args), expected);
+        for grant in [1, 7, LIMIT] {
+            assert_eq!(run_with_grants(&program, &args, grant), (fuel, expected));
+        }
+        let mut vm = Vm::new(&program, &args).unwrap();
+        assert_eq!(terminal(vm.advance(fuel - 1)), (fuel - 1, None));
+        assert_eq!(terminal(vm.advance(0)), (0, None));
+        assert_eq!(terminal(vm.advance(1)), (1, Some(expected)));
+        assert_eq!(terminal(vm.advance(7)), (0, Some(expected)));
+    }
+}
