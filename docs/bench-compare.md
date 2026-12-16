@@ -24,6 +24,19 @@ newline. If both paths point to the same binary the run estimates noise,
 not an optimization. Historical binaries with different guest builds
 are context, not a causal control.
 
+To compare two builds with exactly the same explicitly selected interpreter,
+pass `--python-pack /path/to/reviewed.wasm` with a `.py` workload. The
+driver stages a bounded local copy, sets the existing
+`TOYBOXES_PYTHON` override only for the timed cases, and records its bytes
+and digest. It never searches for a host Python or downloads a runtime.
+The separate Wasm lifecycle checks do not receive an override.
+
+Use `--require-parity` for an automated gate. It writes the same result
+file and returns nonzero if any workload fails, logs/fuel disagree, or
+the lifecycle checks fail. Comparisons with an older guest that
+intentionally changes fuel should be labeled historical, not run as a
+causal pass gate.
+
 ## Test and timing scope
 
 Each pair runs one build and then the other. Pair order reverses each

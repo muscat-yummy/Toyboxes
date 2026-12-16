@@ -8,7 +8,7 @@ builds separately from the embedded module preparation change.
 | --- | --- | --- |
 | Wasmi 2.0.6 automatic dispatch | Current optimizing x86-64 build normally selects tail-call dispatch. Other targets may select a portable loop. Eager translation and the same interpreter ABI remain in force. | Retain as the control. Pin toolchain, build flags, package hash and target. |
 | Wasmi 2.0.6 portable dispatch | `--features wasmi/portable-dispatch` selects the explicit loop even on the optimized x86-64 reference build. | A reversible comparison build, not a new VM or a changed default. No guest API, dependency version or grant change. Compare the same sources, workload and limits before any adoption. |
-| Wasmi 2.0.6 indirect dispatch | The existing upstream optional encoding uses 16-bit operation indices rather than direct handler pointers. | Separate possible memory/CPU tradeoff. Do not combine two feature changes in a causal test. Not measured here. |
+| Wasmi 2.0.6 indirect dispatch | The existing upstream optional encoding uses 16-bit operation indices rather than direct handler pointers. | Measured separately below. Useful local memory signal with independently prepared override guests, not a default change. |
 | Wasmtime with Pulley | Interprets its own bytecode without running generated native machine code. Compiling raw Wasm for Pulley still takes the optimizing compiler path; trusting precompiled artifacts is a different workload. | Async fuel yield/exhaustion is not a drop-in match for ToyBoxes' typed continuation and charged host dispatch. No size, RSS or performance claim for an unbuilt integration. |
 | WAMR classic/fast interpreter | Optional instruction count metering, C implementation and separate build toolchain. | The documented limit terminates execution; no matching resumable continuation in the reviewed public hook. A new FFI, privilege, limit and conformance review would be required. Do not replace the current scheduler based on a small upstream binary. |
 
@@ -98,5 +98,58 @@ without a useful RSS reduction. The alternate is 3,928 bytes larger.
 This is a **no-go for replacing the optimized automatic choice** on this
 tested host, not a reason to remove the portable path on platforms where
 it is needed. These data do not compare separate engines or measure
-every supported platform. The orthogonal compact/indirect encoding is
-the next memory-oriented candidate, not included in this comparison.
+every supported platform. The orthogonal compact/indirect encoding was measured separately below.
+
+## Result: compact indirect encoding is workload-dependent
+
+This is a separate comparison from the portable loop. With the same
+Wasmi 2.0.6 and optimized host dispatcher, the feature
+`wasmi/indirect-dispatch` makes the encoder write 16-bit handler indices
+instead of directly embedded handler pointers. It also selects the
+upstream `wasmi_ir/slot16` feature. This changes the bytecode format
+and per-instruction lookup inside this interpreter, not the guest ABI.
+See [the pinned encoder](https://github.com/wasmi-labs/wasmi/blob/73043945031ca07ab283bcad9d0d45c0c01cb4c7/crates/wasmi/src/engine/translator/func/encoder.rs#L686-L703).
+
+The direct-encoding release above is the control. The matching
+`cargo +1.100.1 build --release --locked --features wasmi/indirect-dispatch`
+executable is **2,381,952 bytes** (+64,312), SHA-256
+`d1c660054a4fbdfa6a50a168b5904709474b4049f8b040fa2392e6972888cc9e`.
+Build neither variant with `wasmi/portable-dispatch` for this comparison.
+There was no source, Cargo manifest, dependency version or embedded
+guest change.
+
+All eight focused engine tests and the 13-scenario release comparator
+passed. Alternating paired measurements used a 128 MiB address-space
+ceiling per child. Eleven rounds each for the counter and embedded
+Python workloads and nine for explicit-override Python produced **310
+successful timed commands**, with the same output and fuel and passing
+lifecycle checks. Explicit override used the same 370,569-byte file
+copied from the reviewed embedded guest
+(`f2035cbd670cee38d5d9e85f3606c45ca972acb35233bd6ae90dc67c5a46ff1c`).
+That origin does not participate in batch preparation reuse.
+
+| Workload | Wall median ms, direct → compact | Child CPU median ms, direct → compact | Median process peak RSS KiB, direct → compact |
+| --- | ---: | ---: | ---: |
+| Counter, 4 jobs | 314.707 → 312.253 | 162.404 → 169.619 | 2,704 → 2,800 |
+| Counter, 8 jobs | 338.898 → 326.764 | 318.354 → 320.034 | 2,996 → 3,056 |
+| Embedded Python, 4 jobs | 285.657 → 280.873 | 51.663 → 52.844 | 9,332 → 8,688 |
+| Embedded Python, 8 jobs | 284.339 → 286.145 | 88.263 → 82.934 | 14,576 → 13,936 |
+| Explicit Python override, 4 jobs | 324.283 → 321.729 | 97.401 → 94.988 | 13,400 → 11,072 |
+| Explicit Python override, 8 jobs | 390.958 → 377.446 | 202.728 → 190.888 | 24,156 → 19,264 |
+
+```sh
+python3 scripts/bench-compare.py \
+  --baseline /path/to/toyboxes-direct --candidate /path/to/toyboxes-compact \
+  --guest examples/python/main.py --python-pack runtimes/python/pocketpy.wasm \
+  --rounds 9 --require-parity --output compact-override.json
+```
+
+**Decision: keep the default direct encoding.** Embedded batches saved
+about 640 KiB at four and eight jobs, below the agreed default-change
+threshold. The counter had no peak RSS win. For explicitly supplied
+interpreters compiled independently, measured peak RSS fell about 17%
+at four jobs and 20% at eight jobs. That warrants an optional
+maintainer build experiment for this workload, not an automatic
+setting or universal improvement claim. Repeat with distinct, reviewed
+guest modules and native target measurements before recommending it
+for deployment. No provider, real bot, or guest network grant was used.

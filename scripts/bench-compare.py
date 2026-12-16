@@ -99,10 +99,12 @@ def number(stderr, key):
     return int(values[0]) if len(values) == 1 else None
 
 
-def trial(binary, helper, path, opts, guest, suffix, action, count):
+def trial(binary, helper, path, opts, guest, suffix, action, count, python_pack):
     path.mkdir()
     pool = path / "pool"
     env = env_for(path, pool)
+    if python_pack is not None:
+        env["TOYBOXES_PYTHON"] = str(python_pack)
     guest_name = "input" + suffix
     (path / guest_name).write_bytes(guest)
     row = {"action": action, "jobs": count, "ok": False}
@@ -229,11 +231,24 @@ def run(options):
         for name, path in builds.items()
     }
     guest, suffix = fixture(options.guest)
+    pack_bytes = None
+    pack_identity = None
+    if options.python_pack is not None:
+        pack_bytes, pack_suffix = fixture(options.python_pack)
+        if suffix != ".py" or pack_suffix != ".wasm" or not pack_bytes.startswith(b"\0asm\1\0\0\0"):
+            raise BenchmarkError("--python-pack requires a Python script and a trusted core Wasm pack")
+        pack_identity = {
+            "bytes": len(pack_bytes), "sha256": hashlib.sha256(pack_bytes).hexdigest(),
+        }
     samples = []
     all_succeeded = log_parity = fuel_parity = True
     with tempfile.TemporaryDirectory(prefix="toyboxes-bench-compare-") as tmp:
         directory = Path(tmp).resolve()
         helper = directory / "bench-rss"
+        pack_path = None
+        if pack_bytes is not None:
+            pack_path = directory / "trusted-interpreter.wasm"
+            pack_path.write_bytes(pack_bytes)
         cc = shlex.split(os.environ.get("CC", "cc"))
         if not cc:
             raise BenchmarkError("CC is empty")
@@ -249,7 +264,7 @@ def run(options):
                 order = tuple(builds) if (repeat + i) % 2 == 0 else tuple(reversed(builds))
                 for name in order:
                     where = directory / f"{repeat}-{action}-{count}-{name}"
-                    row = trial(builds[name], helper, where, options, guest, suffix, action, count)
+                    row = trial(builds[name], helper, where, options, guest, suffix, action, count, pack_path)
                     samples.append({**row, "round": repeat + 1, "build": name, "order": len(pair) + 1})
                     pair[name] = row
                 a, b = pair["baseline"], pair["candidate"]
@@ -274,6 +289,7 @@ def run(options):
         "builds": stamps,
         "identical_binaries": stamps["baseline"]["sha256"] == stamps["candidate"]["sha256"],
         "guest": {"format": suffix[1:], "bytes": len(guest), "sha256": hashlib.sha256(guest).hexdigest()},
+        "explicit_python_pack": pack_identity,
         "address_space_limit_mib_per_child": 128,
         "limits_per_box": {
             "memory_bytes": options.memory_mib * MIB, "storage_bytes": options.storage_kib * KIB,
@@ -295,6 +311,9 @@ def main():
     parser.add_argument("--baseline", required=True, type=Path)
     parser.add_argument("--candidate", required=True, type=Path)
     parser.add_argument("--guest", type=Path, default=ROOT / "examples/python/main.py")
+    parser.add_argument("--python-pack", type=Path, help="explicit trusted local Python Wasm pack; test-only control")
+    parser.add_argument("--require-parity", action="store_true",
+                        help="write measurements but exit nonzero on workload, parity, or lifecycle failure")
     parser.add_argument("--output", required=True, type=Path, help="new JSON output; never overwritten")
     parser.add_argument("--rounds", type=int, default=7)
     parser.add_argument("--memory-mib", type=int, default=10)
@@ -318,6 +337,8 @@ def main():
         with opts.output.open("x", encoding="utf-8", newline="\n") as dest:
             json.dump(result, dest, indent=2)
             dest.write("\n")
+        if opts.require_parity and not (result["same_successful_logs_and_fuel"] and result["lifecycle_gate_passed"]):
+            sys.exit("comparison recorded but did not pass the parity gate")
     except (BenchmarkError, OSError, ValueError) as error:
         sys.exit(f"comparison failed: {error}")
 

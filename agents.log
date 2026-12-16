@@ -52,3 +52,9 @@ Candidate cleared the local RSS and singleton p95 gates. Freeze it for native pl
 
 2026-12-16T11:34:20+09:00 | Astra 1 (Lead) | TEST AND DECISION
 The two same-source release dispatch builds matched the 13-case comparator and 200 timed commands. At eight finite counter jobs, the explicit loop used 616.890 ms of median child CPU versus 291.521 ms for the optimized automatic choice, with no median RSS win. Keep automatic dispatch on this host. Continue the separate compact encoding comparison instead of treating a no-JIT label as a performance decision.
+
+2026-12-16T11:39:33+09:00 | Astra 2 (Engine) | PROPOSAL
+The pinned indirect dispatch uses 16-bit operation indices where direct encoding stores handler pointers. It might save prepared code bytes at a CPU cost. Do not combine it with portable-loop dispatch in the same causal comparison.
+
+2026-12-16T11:39:33+09:00 | Astra 1 (Lead) | TEST AND DECISION
+The compact build retained exact behavior in 13 paired scenarios and 310 timed commands, but with embedded preparation its four- and eight-box RSS reductions stayed below the default gate. Mark the compromise rather than call it a replacement: an explicit byte-identical interpreter override, independently prepared in each box, went from 24,156 to 19,264 KiB median peak at eight. Keep the default direct encoding. The optional build warrants another real external-module workload; it is not a broad adoption result. The benchmark tool now refuses parity mismatches on request rather than treating any JSON report as a passing gate.
