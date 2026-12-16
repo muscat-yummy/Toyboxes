@@ -154,3 +154,9 @@ The manifest checker already exists. Add an opt-in details view of its effective
 
 2026-12-16T20:20:00+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
 On Linux, the three details tests pass in both builds, plus nine existing CLI tests in the default build. Non-executable regular fixture files can report settings without verifying the runtime. Older text/JSON and errors match, bad flags have no partial data, and the fixtures/home remain unchanged. This is a parser and metadata check, not an executable or provider compatibility check.
+
+2026-12-16T21:25:07+09:00 | Astra 3 (Isolation), Astra 4 (Languages), Astra 1 (Lead) | CONDITION AND DECISION
+Stock PocketPy input cannot obtain host stdin in this runtime. Keep the existing callback and permission model; show finite, explicit manifest input instead. This stands alone as a read_line recipe, with a real blank line separate from EOF and no built-in replacement. The example reports counts, not the supplied text.
+
+2026-12-16T21:25:07+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
+All 13 cases passed on the actual previously archived GNU Default with its unchanged embedded runtime. Checked UTF-8 and LF/CRLF, empty and blank, stable EOF, 32 lines and the 4,096-byte edge, and refused overlong or invalid cases. The system stdin and ambient copy were ignored. The byte limit does not guarantee completion at fixed fuel, and this is not interactive input or a runtime change.

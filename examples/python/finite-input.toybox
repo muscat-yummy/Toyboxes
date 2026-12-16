@@ -1,0 +1,9 @@
+entry = "finite-input.py"
+memory = "9MiB"
+cpu = "0.25core"
+storage = "0B"
+filesystem = "none"
+network = "deny"
+
+[env]
+INPUT_TEXT = "水瀬\r\n17\n\n予備"

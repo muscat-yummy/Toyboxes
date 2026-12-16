@@ -10,3 +10,7 @@ runtimes/python/licenses/*.txt text eol=lf
 
 # Preserve digests of upstream static CRT notices.
 toolchain-notices/*.txt text eol=lf
+
+# Preserve the exact reviewed finite Python input fixture.
+/examples/python/finite-input.py text eol=lf
+/examples/python/finite-input.toybox text eol=lf
