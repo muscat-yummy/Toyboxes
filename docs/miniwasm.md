@@ -17,11 +17,14 @@ boundary. A separate reference executable uses pinned Wasmi 2.0.6.
   nested control labels.
 - The prototype accepts integer constants, locals, listed scalar
   arithmetic, bitwise and comparison operations, integer width
-  conversions, untyped integer `select`, and empty-signature block,
-  loop and if structures with explicit-label branches. See
-  `examples/miniwasm/ir.rs` for the exact instruction list. A return may
-  end the outer function. Annotated `select`, branches to an implicit
-  function label, block results/parameters and calls are not supported.
+  conversions, untyped integer `select`, and structured control flow.
+  Blocks and loops have empty signatures. An `if` can have an empty
+  signature or one `i32` or `i64` result; a result requires an explicit
+  `else`. No control structure takes block parameters. Branches can
+  target explicit labels other than a result-typed `if`; a `return` may
+  end the outer function. Annotated `select`, branches to the implicit
+  function label and calls are not supported. See
+  `examples/miniwasm/ir.rs` for the exact instruction list.
 - No memory, imports, tables, mutable module globals, data segments,
   start function, host communication, JIT or native guest instructions.
   Unknown sections and unsupported operations are rejected, including
@@ -76,6 +79,47 @@ With a 20-unit MiniWasm allowance, the first case reported fuel
 exhaustion instead of a return. Exact sliced tests also cover i64
 values inside nested labels and normal eager operand evaluation.
 Reference fuel uses a different unit; this is conformance only.
+
+## Example: guard a fixed-point rate
+
+The [guarded-rate fixture](../examples/miniwasm-fixtures/guarded-rate.wat)
+uses `if (result i64)` to compute a rate in thousandths when the count is
+nonzero, or use a cached rate when the count is zero. Unlike `select`,
+`if` executes only the chosen arm. The zero-count arm does not execute
+the division. Both arms leave one i64 result when they fall through.
+An offset pushed before the `if` remains below its result and is added
+afterward.
+
+The sum and count are i32, widened to i64 before computing the rate.
+The quotient truncates toward zero. The cached rate and offset are i64.
+The final addition wraps as i64.
+
+```sh
+cargo +1.100.1 run --locked --example assemble -- examples/miniwasm-fixtures/guarded-rate.wat guarded-rate.wasm
+cargo +1.100.1 run --locked --example miniwasm -- guarded-rate.wasm --fuel 14 --runs 1 -- 7 3 400 -11
+cargo +1.100.1 run --locked --example miniwasm -- guarded-rate.wasm --fuel 7 --runs 1 -- 7 0 400 -11
+```
+
+| Arguments: sum, count, cached rate, offset | Expected i64 result | MiniWasm units |
+| --- | ---: | ---: |
+| `7 3 400 -11` | 2322 | 14 |
+| `7 0 400 -11` | 389 | 7 |
+| `-7 3 400 -11` | -2344 | 14 |
+| `-2147483648 -1 0 0` | 2147483648000 | 14 |
+
+These units count reached MiniWasm operations, including the matching
+`end` and final Halt. Only the true arm reaches the `else` marker.
+Compare the same module and arguments with the Wasmi reference for
+result parity, not fuel or speed. This change adds no guest capabilities
+and makes no change to the ToyBoxes runtime.
+
+Both actual runners returned all four values on local Linux x86-64
+with Rust 1.100.1 for the same 60-byte module (SHA-256
+`59d641a78c4c5a6b73ab9be5103950abf2570ddd9f1c97a16854c955d43b6d20`).
+With 13 or 6 MiniWasm units for the first two cases respectively,
+the runner reported fuel exhaustion, not a return. The independent
+tests also checked sliced resume, scalar i32, branch unwinding to
+empty labels, and rejection of branches to result-producing labels.
 
 ## Comparison and adoption gate
 

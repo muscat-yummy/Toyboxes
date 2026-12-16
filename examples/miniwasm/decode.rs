@@ -129,7 +129,7 @@ fn lower_body(body: FunctionBody<'_>, sig: &mut Signature) -> Result<Vec<Op>> {
         }
         let pc = ops.len();
         let op = match reader.read().map_err(malformed)? {
-            Operator::Block { blockty } | Operator::Loop { blockty } | Operator::If { blockty }
+            Operator::Block { blockty } | Operator::Loop { blockty }
                 if blockty != BlockType::Empty =>
             {
                 return Err(DecodeError::Unsupported);
@@ -144,10 +144,19 @@ fn lower_body(body: FunctionBody<'_>, sig: &mut Signature) -> Result<Vec<Op>> {
                 match opening {
                     Operator::Block { .. } => Op::Block { end: 0 },
                     Operator::Loop { .. } => Op::Loop { end: 0 },
-                    _ => Op::If {
-                        otherwise: 0,
-                        end: 0,
-                    },
+                    Operator::If { blockty } => {
+                        let result = match blockty {
+                            BlockType::Empty => None,
+                            BlockType::Type(value) => Some(int_type(value)?),
+                            BlockType::FuncType(_) => return Err(DecodeError::Unsupported),
+                        };
+                        Op::If {
+                            otherwise: 0,
+                            end: 0,
+                            result,
+                        }
+                    }
+                    _ => return Err(DecodeError::Invalid),
                 }
             }
             Operator::Else => {
@@ -176,6 +185,16 @@ fn lower_body(body: FunctionBody<'_>, sig: &mut Signature) -> Result<Vec<Op>> {
                 if relative_depth == depth as u32 {
                     // This intentionally excludes the implicit function label;
                     // use the explicit return opcode instead.
+                    return Err(DecodeError::Unsupported);
+                }
+                let target = labels[depth - 1 - relative_depth as usize];
+                if matches!(
+                    ops.get(target.opener),
+                    Some(Op::If {
+                        result: Some(_),
+                        ..
+                    })
+                ) {
                     return Err(DecodeError::Unsupported);
                 }
                 if matches!(branch, Operator::Br { .. }) {
@@ -213,7 +232,11 @@ fn patch_end(ops: &mut [Op], label: Label, pc: usize) -> Result<()> {
         Some(Op::If {
             end: dest,
             otherwise: alternate,
+            result,
         }) => {
+            if result.is_some() && label.else_op.is_none() {
+                return Err(DecodeError::Invalid);
+            }
             *dest = end;
             *alternate = otherwise;
         }

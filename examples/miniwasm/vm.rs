@@ -40,7 +40,7 @@ impl Terminal {
 enum Kind {
     Block,
     Loop,
-    If,
+    If(Option<IntType>),
 }
 
 #[derive(Clone, Copy)]
@@ -214,22 +214,26 @@ impl<'p> Vm<'p> {
             }
             Op::Block { end } => self.enter(Kind::Block, end)?,
             Op::Loop { end } => self.enter(Kind::Loop, end)?,
-            Op::If { otherwise, end } => {
+            Op::If {
+                otherwise,
+                end,
+                result,
+            } => {
                 let condition = self.i32()?;
                 let otherwise = usize::from(otherwise);
                 if !(self.pc..=usize::from(end)).contains(&otherwise) {
                     return Err(Trap::Internal);
                 }
-                self.enter(Kind::If, end)?;
+                self.enter(Kind::If(result), end)?;
                 if condition == 0 {
                     self.pc = otherwise;
                 }
             }
             Op::Else { end } => {
                 let label = self.active()?;
-                if label.kind != Kind::If
+                if !matches!(label.kind, Kind::If(_))
                     || label.end != usize::from(end)
-                    || self.height != label.floor
+                    || !self.exit_values_match(label)
                 {
                     return Err(Trap::Internal);
                 }
@@ -238,7 +242,7 @@ impl<'p> Vm<'p> {
             }
             Op::End => {
                 let label = self.active()?;
-                if label.end + 1 != self.pc || self.height != label.floor {
+                if label.end + 1 != self.pc || !self.exit_values_match(label) {
                     return Err(Trap::Internal);
                 }
                 self.depth -= 1;
@@ -293,17 +297,30 @@ impl<'p> Vm<'p> {
         Ok(())
     }
 
+    fn exit_values_match(&self, label: Label) -> bool {
+        match label.kind {
+            Kind::If(Some(result)) => {
+                self.height.checked_sub(label.floor) == Some(1)
+                    && self
+                        .stack
+                        .get(label.floor)
+                        .is_some_and(|&v| ty(v) == result)
+            }
+            _ => self.height == label.floor,
+        }
+    }
+
     fn branch(&mut self, depth: u8) -> Result<(), Trap> {
         let index = self
             .depth
             .checked_sub(usize::from(depth) + 1)
             .ok_or(Trap::Internal)?;
         let label = self.labels[index];
-        if self.height < label.floor {
+        if matches!(label.kind, Kind::If(Some(_))) || self.height < label.floor {
             return Err(Trap::Internal);
         }
-        // All supported block types have zero results; no values survive
-        // unwinding beyond those below the destination's entry height.
+        // Branch targets have zero results. No values survive unwinding
+        // beyond those below the destination's entry height.
         self.height = label.floor;
         if label.kind == Kind::Loop {
             self.pc = label.body;
@@ -509,6 +526,7 @@ mod tests {
                 Op::If {
                     otherwise: 4,
                     end: 5,
+                    result: None,
                 },
                 Op::Nop,
                 Op::Else { end: 5 },

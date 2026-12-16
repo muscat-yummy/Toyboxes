@@ -85,3 +85,9 @@ Support only core untyped integer select in the audited fixture runner. Use the 
 
 2026-12-16T20:21:00+09:00 | Astra 6 (QA), Astra 3 (Isolation), Astra 1 (Lead) | TEST
 Sixteen MiniWasm tests passed, including the exact sliced i32 and nested i64 results, eager operand trap and unsupported-profile checks against Wasmi. The assembled offline calibration fixture returned 255, 850 and −400 through both actual runner commands. MiniWasm returned with 21 units and exhausted a 20-unit grant. This is a distinct research feature; no benchmark, dependency, permission or product-runtime change.
+
+2026-12-16T22:23:13+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 4 (Languages), Astra 1 (Lead) | CONDITION AND DECISION
+A guarded rate needs just one branch to run; eager select has already evaluated both candidates. Add only one inline i32 or i64 result on if with an explicit else. Retain the checked operand floor and existing validation, fuel and limits. Keep blocks and loops result-free and refuse branches that target the typed if itself.
+
+2026-12-16T22:23:13+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
+All twenty MiniWasm tests passed, including matched Wasmi outcomes, zero-count no-divide, exact slice boundaries, allowed empty-label branches and unsupported typed destinations. Both actual runner commands returned the four fixed rates on the same 60-byte module. MiniWasm's selected-arm cost was 14 or 7 units, and one fewer exhausted each case before a return. This is limited research conformance, not a speed claim or ToyBoxes runtime change.

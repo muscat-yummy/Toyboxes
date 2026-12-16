@@ -77,11 +77,21 @@ pub(super) enum Op {
     I32WrapI64,
     I64ExtendI32S,
     I64ExtendI32U,
-    Block { end: u16 },
-    Loop { end: u16 },
+    Block {
+        end: u16,
+    },
+    Loop {
+        end: u16,
+    },
     // otherwise = next instruction after Else; without Else = matching End.
-    If { otherwise: u16, end: u16 },
-    Else { end: u16 },
+    If {
+        otherwise: u16,
+        end: u16,
+        result: Option<IntType>,
+    },
+    Else {
+        end: u16,
+    },
     End,
     Br(u8),
     BrIf(u8),

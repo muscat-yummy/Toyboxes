@@ -670,3 +670,130 @@ fn select_does_not_skip_eager_operands_or_expand_the_typed_profile() {
     assert_eq!(reference(&floating, &[]), i32_result(3));
     assert!(matches!(decode(&floating), Err(DecodeError::Unsupported)));
 }
+
+#[test]
+fn scalar_if_guarded_i64_rate_matches_wasmi_at_all_slice_sizes() {
+    let bytes = wat::parse_str(include_str!("../miniwasm-fixtures/guarded-rate.wat"))
+        .expect("assemble reviewed rate fixture");
+    let program = decode(&bytes).unwrap();
+    for (args, want, fuel) in [
+        ([7, 3, 400, -11], 2_322, 14),
+        ([7, 0, 400, -11], 389, 7),
+        ([-7, 3, 400, -11], -2_344, 14),
+        ([i32::MIN, -1, 0, 0], 2_147_483_648_000, 14),
+    ] {
+        let args = [
+            Value::I32(args[0]),
+            Value::I32(args[1]),
+            Value::I64(i64::from(args[2])),
+            Value::I64(i64::from(args[3])),
+        ];
+        let expected = i64_result(want);
+        assert_eq!(reference(&bytes, &args), expected);
+        for grant in [1, 7, LIMIT] {
+            assert_eq!(run_with_grants(&program, &args, grant), (fuel, expected));
+        }
+    }
+}
+
+#[test]
+fn scalar_if_evaluates_only_the_selected_i32_arm_and_charges_exact_slices() {
+    let bytes = wat::parse_str(
+        r#"(module (func (export "run") (param i32) (result i32)
+        local.get 0
+        if (result i32)
+            i32.const 120
+            local.get 0
+            i32.div_s
+        else
+            i32.const -999
+        end))"#,
+    )
+    .unwrap();
+    let program = decode(&bytes).unwrap();
+    for (denominator, want, fuel) in [(1, 120, 8), (-1, -120, 8), (0, -999, 5)] {
+        let args = [Value::I32(denominator)];
+        let expected = i32_result(want);
+        assert_eq!(reference(&bytes, &args), expected);
+        for grant in [1, 7, LIMIT] {
+            assert_eq!(run_with_grants(&program, &args, grant), (fuel, expected));
+        }
+        let mut vm = Vm::new(&program, &args).unwrap();
+        assert_eq!(terminal(vm.advance(fuel - 1)), (fuel - 1, None));
+        assert_eq!(terminal(vm.advance(0)), (0, None));
+        assert_eq!(terminal(vm.advance(1)), (1, Some(expected)));
+        assert_eq!(terminal(vm.advance(1)), (0, Some(expected)));
+    }
+}
+
+#[test]
+fn scalar_if_maintains_the_outer_operand_floor_when_empty_labels_branch() {
+    let bytes = wat::parse_str(
+        r#"(module (func (export "run") (param i32) (result i64) (local i64)
+        i64.const 23
+        block
+            local.get 0
+            if (result i64)
+                br 1
+            else
+                block
+                    br 0
+                    nop
+                end
+                i64.const 4
+            end
+            local.set 1
+        end
+        local.get 1
+        i64.add))"#,
+    )
+    .unwrap();
+    let program = decode(&bytes).unwrap();
+    for (taken, want, fuel) in [(1, 23, 8), (0, 27, 13)] {
+        let args = [Value::I32(taken)];
+        let expected = i64_result(want);
+        assert_eq!(reference(&bytes, &args), expected);
+        for grant in [1, 7, LIMIT] {
+            assert_eq!(run_with_grants(&program, &args, grant), (fuel, expected));
+        }
+    }
+}
+
+#[test]
+fn scalar_if_keeps_the_validator_and_rejects_other_result_control_profiles() {
+    for body in [
+        "i32.const 1 if (result i32) i32.const 7 br 0 else i32.const 9 end",
+        "i32.const 1 if (result i32) i32.const 7 i32.const 1 br_if 0 else i32.const 9 end",
+        "block (result i32) i32.const 7 end",
+        "loop (result i32) i32.const 7 end",
+    ] {
+        let bytes = module("i32", body);
+        assert_eq!(reference(&bytes, &[]), i32_result(7), "{body}");
+        assert!(
+            matches!(decode(&bytes), Err(DecodeError::Unsupported)),
+            "{body}"
+        );
+    }
+    let indexed = wat::parse_str(
+        r#"(module (type (func (result i32)))
+        (func (export "run") (type 0)
+            i32.const 1 if (type 0) i32.const 7 else i32.const 9 end))"#,
+    )
+    .unwrap();
+    assert_eq!(reference(&indexed, &[]), i32_result(7));
+    assert!(matches!(decode(&indexed), Err(DecodeError::Unsupported)));
+    for body in [
+        "i32.const 1 if (result i32) i32.const 7 else i64.const 9 end",
+        "i32.const 1 if (result i32) i32.const 7 end",
+    ] {
+        let bytes = module("i32", body);
+        assert!(
+            Module::new(&Engine::default(), &bytes[..]).is_err(),
+            "{body}"
+        );
+        assert!(
+            matches!(decode(&bytes), Err(DecodeError::Invalid)),
+            "{body}"
+        );
+    }
+}
