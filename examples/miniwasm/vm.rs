@@ -38,7 +38,7 @@ impl Terminal {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
-    Block,
+    Block(Option<IntType>),
     Loop,
     If(Option<IntType>),
 }
@@ -53,7 +53,7 @@ struct Label {
 
 const EMPTY_VALUE: Value = Value::I32(0);
 const EMPTY_LABEL: Label = Label {
-    kind: Kind::Block,
+    kind: Kind::Block(None),
     floor: 0,
     body: 0,
     end: 0,
@@ -212,7 +212,7 @@ impl<'p> Vm<'p> {
                 let value = self.i32()?;
                 self.push(Value::I64(i64::from(value as u32)))?;
             }
-            Op::Block { end } => self.enter(Kind::Block, end)?,
+            Op::Block { end, result } => self.enter(Kind::Block(result), end)?,
             Op::Loop { end } => self.enter(Kind::Loop, end)?,
             Op::If {
                 otherwise,
@@ -299,7 +299,7 @@ impl<'p> Vm<'p> {
 
     fn exit_values_match(&self, label: Label) -> bool {
         match label.kind {
-            Kind::If(Some(result)) => {
+            Kind::If(Some(result)) | Kind::Block(Some(result)) => {
                 self.height.checked_sub(label.floor) == Some(1)
                     && self
                         .stack
@@ -319,9 +319,21 @@ impl<'p> Vm<'p> {
         if matches!(label.kind, Kind::If(Some(_))) || self.height < label.floor {
             return Err(Trap::Internal);
         }
-        // Branch targets have zero results. No values survive unwinding
-        // beyond those below the destination's entry height.
+        // Check the live payload against the innermost floor before
+        // dropping intermediate operands and labels.
+        let result = if let Kind::Block(Some(result)) = label.kind {
+            let value = self.peek()?;
+            if ty(value) != result {
+                return Err(Trap::Internal);
+            }
+            Some(value)
+        } else {
+            None
+        };
         self.height = label.floor;
+        if let Some(value) = result {
+            self.push(value)?;
+        }
         if label.kind == Kind::Loop {
             self.pc = label.body;
             self.depth = index + 1;
@@ -492,7 +504,10 @@ mod tests {
             result: IntType::I32,
             ops: Box::new([
                 Op::Const(Value::I32(7)),
-                Op::Block { end: 7 },
+                Op::Block {
+                    end: 7,
+                    result: None,
+                },
                 Op::Loop { end: 6 },
                 Op::Const(Value::I32(12)),
                 Op::Br(1),

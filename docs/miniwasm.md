@@ -18,11 +18,14 @@ boundary. A separate reference executable uses pinned Wasmi 2.0.6.
 - The prototype accepts integer constants, locals, listed scalar
   arithmetic, bitwise and comparison operations, integer width
   conversions, untyped integer `select`, and structured control flow.
-  Blocks and loops have empty signatures. An `if` can have an empty
-  signature or one `i32` or `i64` result; a result requires an explicit
-  `else`. No control structure takes block parameters. Branches can
-  target explicit labels other than a result-typed `if`; a `return` may
-  end the outer function. Annotated `select`, branches to the implicit
+  A `block` or `if` can have an empty signature or one inline `i32`
+  or `i64` result; a result-typed `if` requires an explicit `else`.
+  Loops have empty signatures. Block parameters and indexed control
+  signatures are not supported. A branch to a result-typed block
+  carries its value out to the block's continuation; an untaken
+  `br_if` leaves that value on the stack. Branches to result-typed
+  `if` labels remain unsupported. A `return` may end the outer
+  function. Annotated `select`, branches to the implicit
   function label and calls are not supported. See
   `examples/miniwasm/ir.rs` for the exact instruction list.
 - No memory, imports, tables, mutable module globals, data segments,
@@ -119,7 +122,43 @@ with Rust 1.100.1 for the same 60-byte module (SHA-256
 With 13 or 6 MiniWasm units for the first two cases respectively,
 the runner reported fuel exhaustion, not a return. The independent
 tests also checked sliced resume, scalar i32, branch unwinding to
-empty labels, and rejection of branches to result-producing labels.
+empty labels, and rejection of branches to result-typed `if` labels.
+
+## Example: carry a cached reading out of a block
+
+The [calibrated reading fixture](../examples/miniwasm-fixtures/calibrated-reading.wat)
+applies a fixed gain of three to a live reading. If the health flag
+is zero, `br_if 1` exits both blocks early and carries an already
+calibrated cached reading to the continuation. If the flag is nonzero,
+the branch is not taken and the inner block drops that unused cached
+reading. The outer block instead returns the live calculation by
+fallthrough. The offset below both block floors survives either path
+and is added afterward. Multiplication and addition wrap as i64.
+
+```sh
+cargo +1.100.1 run --locked --example assemble -- examples/miniwasm-fixtures/calibrated-reading.wat calibrated-reading.wasm
+cargo +1.100.1 run --locked --example miniwasm -- calibrated-reading.wasm --fuel 9 --runs 1 -- 240 510 -11 0
+cargo +1.100.1 run --locked --example miniwasm -- calibrated-reading.wasm --fuel 15 --runs 1 -- 240 510 -11 1
+cargo +1.100.1 run --locked --example miniwasm-reference -- calibrated-reading.wasm --fuel 100000 --runs 1 -- 240 510 -11 0
+```
+
+| Arguments: raw, cached, offset, healthy | Expected i64 result | Expected MiniWasm units |
+| --- | ---: | ---: |
+| `240 510 -11 0` | 499 | 9 |
+| `240 510 -11 1` | 709 | 15 |
+| `-20 510 7 -1` | -53 | 15 |
+
+The taken branch skips both `end` operations; the fallthrough
+executes both. The counts include Halt. On native Linux x86-64 with
+Rust 1.100.1, both runners returned all three expected values for the
+same 60-byte module. An 8-unit grant for the fallback or a 14-unit
+grant for the first live case exhausted before return. The 24 focused
+unit and conformance tests also checked i32 payload retention,
+unconditional outward branches, zero grants, and sliced execution.
+See the [preregistered gate](../research/miniwasm-result-block/preregister.md)
+and [CLI receipt](../research/miniwasm-result-block/cli-proof.json).
+Wasmi fuel is not comparable to MiniWasm instruction counts. No speed
+was measured. This example uses no imports, memory or runtime capabilities.
 
 ## Comparison and adoption gate
 

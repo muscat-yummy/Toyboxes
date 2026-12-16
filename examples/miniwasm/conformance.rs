@@ -526,8 +526,8 @@ fn unsupported_valid_modules_are_rejected_without_instantiation() {
             "(module (func (export \"run\") (result i32) i32.const 1 br 0))",
         ),
         (
-            "value-producing block",
-            "(module (func (export \"run\") (result i32) block (result i32) i32.const 1 end))",
+            "value-producing loop",
+            "(module (func (export \"run\") (result i32) loop (result i32) i32.const 1 end))",
         ),
         (
             "multiple results",
@@ -764,7 +764,6 @@ fn scalar_if_keeps_the_validator_and_rejects_other_result_control_profiles() {
     for body in [
         "i32.const 1 if (result i32) i32.const 7 br 0 else i32.const 9 end",
         "i32.const 1 if (result i32) i32.const 7 i32.const 1 br_if 0 else i32.const 9 end",
-        "block (result i32) i32.const 7 end",
         "loop (result i32) i32.const 7 end",
     ] {
         let bytes = module("i32", body);
@@ -795,5 +794,107 @@ fn scalar_if_keeps_the_validator_and_rejects_other_result_control_profiles() {
             matches!(decode(&bytes), Err(DecodeError::Invalid)),
             "{body}"
         );
+    }
+}
+
+#[test]
+fn scalar_block_keeps_i32_payload_when_branch_is_not_taken() {
+    let bytes = wat::parse_str(
+        r#"(module (func (export "run") (param i32) (result i32)
+        i32.const 100
+        block (result i32)
+            i32.const 15
+            local.get 0
+            br_if 0
+            i32.const 2
+            i32.add
+        end
+        i32.add))"#,
+    )
+    .unwrap();
+    let program = decode(&bytes).unwrap();
+    for (condition, want, fuel) in [(1, 115, 7), (-1, 115, 7), (0, 117, 10)] {
+        let args = [Value::I32(condition)];
+        let expected = i32_result(want);
+        assert_eq!(reference(&bytes, &args), expected);
+        for grant in [1, 7, LIMIT] {
+            assert_eq!(run_with_grants(&program, &args, grant), (fuel, expected));
+        }
+    }
+}
+
+#[test]
+fn scalar_block_direct_branch_discards_only_inner_temporaries() {
+    let bytes = module(
+        "i64",
+        "i64.const 4294967299
+        block (result i64)
+            block
+                i64.const 2026
+                i64.const -23
+                br 1
+            end
+            i64.const 99
+        end
+        i64.add",
+    );
+    let program = decode(&bytes).unwrap();
+    let expected = i64_result(4_294_967_276);
+    assert_eq!(reference(&bytes, &[]), expected);
+    for grant in [1, 7, LIMIT] {
+        assert_eq!(run_with_grants(&program, &[], grant), (8, expected));
+    }
+}
+
+#[test]
+fn scalar_block_keeps_validation_and_rejects_indexed_and_multiple_results() {
+    let wrong = module("i32", "block (result i32) i64.const 7 end");
+    assert!(Module::new(&Engine::default(), &wrong[..]).is_err());
+    assert!(matches!(decode(&wrong), Err(DecodeError::Invalid)));
+
+    let indexed = wat::parse_str(
+        r#"(module (type (func (result i32)))
+        (func (export "run") (type 0) block (type 0) i32.const 7 end))"#,
+    )
+    .unwrap();
+    assert_eq!(reference(&indexed, &[]), i32_result(7));
+    assert!(matches!(decode(&indexed), Err(DecodeError::Unsupported)));
+
+    let multiple = module(
+        "i32",
+        "block (result i32 i64) i32.const 7 i64.const 11 end drop",
+    );
+    assert_eq!(reference(&multiple, &[]), i32_result(7));
+    assert!(matches!(decode(&multiple), Err(DecodeError::Unsupported)));
+}
+
+#[test]
+fn calibrated_reading_matches_wasmi_with_exact_branch_charges() {
+    let bytes =
+        wat::parse_str(include_str!("../miniwasm-fixtures/calibrated-reading.wat")).unwrap();
+    let program = decode(&bytes).unwrap();
+    for (raw, cached, offset, healthy, want, fuel) in [
+        (240, 510, -11, 0, 499, 9),
+        (240, 510, -11, 1, 709, 15),
+        (-20, 510, 7, -1, -53, 15),
+    ] {
+        let args = [
+            Value::I64(raw),
+            Value::I64(cached),
+            Value::I64(offset),
+            Value::I32(healthy),
+        ];
+        let expected = i64_result(want);
+        assert_eq!(reference(&bytes, &args), expected);
+        for grant in [1, 7, LIMIT] {
+            assert_eq!(run_with_grants(&program, &args, grant), (fuel, expected));
+        }
+        let mut vm = Vm::new(&program, &args).unwrap();
+        assert_eq!(terminal(vm.advance(6)), (6, None));
+        assert_eq!(terminal(vm.advance(0)), (0, None));
+        assert_eq!(terminal(vm.advance(1)), (1, None));
+        assert_eq!(terminal(vm.advance(fuel - 8)), (fuel - 8, None));
+        assert_eq!(terminal(vm.advance(1)), (1, Some(expected)));
+        assert_eq!(terminal(vm.advance(1)), (0, Some(expected)));
     }
 }

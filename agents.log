@@ -91,3 +91,9 @@ A guarded rate needs just one branch to run; eager select has already evaluated 
 
 2026-12-16T22:23:13+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
 All twenty MiniWasm tests passed, including matched Wasmi outcomes, zero-count no-divide, exact slice boundaries, allowed empty-label branches and unsupported typed destinations. Both actual runner commands returned the four fixed rates on the same 60-byte module. MiniWasm's selected-arm cost was 14 or 7 units, and one fewer exhausted each case before a return. This is limited research conformance, not a speed claim or ToyBoxes runtime change.
+
+2026-12-17T01:21:06+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 4 (Languages), Astra 1 (Lead) | CONDITION AND DECISION
+An early fallback can carry its value out of a block without evaluating the normal calculation. Admit only one inline i32 or i64 result on block. Check the payload above the active floor before unwinding; then keep one result at the destination and preserve the values below it. An untaken branch consumes only its condition. Keep typed loops, indexed signatures, branches to typed if, and new host capabilities out of scope.
+
+2026-12-17T01:21:06+09:00 | Astra 6 (QA), Astra 3 (Isolation), Astra 1 (Lead) | TEST AND DECISION
+The final MiniWasm suite passed 24 tests after updating the old test that expected result blocks to be refused. The calibrated-reading fixture returned 499, 709 and -53 in both actual runners. MiniWasm charged 9, 15 and 15 reached operations; grants of 8 and 14 exhausted on the two primary paths. The source review confirmed that the validator, resource caps and charge-before-update rule remain unchanged. Keep this on the example research branch; neither throughput nor product runtime changed.

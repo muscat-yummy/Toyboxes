@@ -129,9 +129,7 @@ fn lower_body(body: FunctionBody<'_>, sig: &mut Signature) -> Result<Vec<Op>> {
         }
         let pc = ops.len();
         let op = match reader.read().map_err(malformed)? {
-            Operator::Block { blockty } | Operator::Loop { blockty }
-                if blockty != BlockType::Empty =>
-            {
+            Operator::Loop { blockty } if blockty != BlockType::Empty => {
                 return Err(DecodeError::Unsupported);
             }
             opening @ (Operator::Block { .. } | Operator::Loop { .. } | Operator::If { .. }) => {
@@ -142,20 +140,16 @@ fn lower_body(body: FunctionBody<'_>, sig: &mut Signature) -> Result<Vec<Op>> {
                 };
                 depth += 1;
                 match opening {
-                    Operator::Block { .. } => Op::Block { end: 0 },
+                    Operator::Block { blockty } => Op::Block {
+                        end: 0,
+                        result: scalar_result(blockty)?,
+                    },
                     Operator::Loop { .. } => Op::Loop { end: 0 },
-                    Operator::If { blockty } => {
-                        let result = match blockty {
-                            BlockType::Empty => None,
-                            BlockType::Type(value) => Some(int_type(value)?),
-                            BlockType::FuncType(_) => return Err(DecodeError::Unsupported),
-                        };
-                        Op::If {
-                            otherwise: 0,
-                            end: 0,
-                            result,
-                        }
-                    }
+                    Operator::If { blockty } => Op::If {
+                        otherwise: 0,
+                        end: 0,
+                        result: scalar_result(blockty)?,
+                    },
                     _ => return Err(DecodeError::Invalid),
                 }
             }
@@ -213,6 +207,14 @@ fn lower_body(body: FunctionBody<'_>, sig: &mut Signature) -> Result<Vec<Op>> {
     Ok(ops)
 }
 
+fn scalar_result(blockty: BlockType) -> Result<Option<IntType>> {
+    match blockty {
+        BlockType::Empty => Ok(None),
+        BlockType::Type(value) => Ok(Some(int_type(value)?)),
+        BlockType::FuncType(_) => Err(DecodeError::Unsupported),
+    }
+}
+
 fn patch_end(ops: &mut [Op], label: Label, pc: usize) -> Result<()> {
     let end = u16::try_from(pc).map_err(|_| DecodeError::Limit)?;
     // Op count is screened before assigning any program counters.
@@ -228,7 +230,7 @@ fn patch_end(ops: &mut [Op], label: Label, pc: usize) -> Result<()> {
         None => end,
     };
     match ops.get_mut(label.opener) {
-        Some(Op::Block { end: dest } | Op::Loop { end: dest }) => *dest = end,
+        Some(Op::Block { end: dest, .. } | Op::Loop { end: dest }) => *dest = end,
         Some(Op::If {
             end: dest,
             otherwise: alternate,

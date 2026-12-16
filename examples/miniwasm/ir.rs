@@ -79,6 +79,7 @@ pub(super) enum Op {
     I64ExtendI32U,
     Block {
         end: u16,
+        result: Option<IntType>,
     },
     Loop {
         end: u16,
