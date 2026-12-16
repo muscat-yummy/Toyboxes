@@ -16,6 +16,7 @@
 - [CLI](docs/cli.md): .toybox TOML, --json, lifecycle and errors.
 - [Schema](schema/toybox.schema.json): JSON Schema for parsed TOML.
 - [SDK](docs/sdk.md): Session and Managed.
+- [Offline CSV summary](docs/offline-report.md): bounded input and atomic no-overwrite publication from a successful SDK report.
 - [Connected jobs](docs/connected.md): experimental Rust opt-in, never a CLI or Python grant.
 - [Examples](examples): Wasm, Python and host code.
 - [Combined reference](llms-full.txt): README, CLI and Rust SDK.

@@ -4,6 +4,8 @@ runtimes/python/*.c text eol=lf
 runtimes/python/*.py text eol=lf
 runtimes/python/SHA256SUMS text eol=lf
 runtimes/python/licenses/*.txt text eol=lf
+/examples/offline-report/guest.py text eol=lf
+/examples/offline-report/input.csv -text whitespace=cr-at-eol
 *.wasm -text
 
 # Preserve digests of upstream static CRT notices.

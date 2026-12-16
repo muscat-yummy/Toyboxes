@@ -302,6 +302,9 @@ Build the API docs with `cargo doc --locked --no-deps`. Run the complete
 [embedding example](examples/embed.rs) with
 `cargo run --locked --example embed` from the ToyBoxes repository root.
 
+For an end-to-end data workflow, [publish one offline CSV summary](docs/offline-report.md).
+The example validates a bounded guest result before writing a new host file.
+
 ## In-process batch
 
 ```rust
