@@ -119,3 +119,59 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+
+  package-static-slim:
+    name: Static slim archive / x86-64 Linux
+    if: github.event_name != 'pull_request'
+    needs: [test, review]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+      TARGET: x86_64-unknown-linux-musl
+      RUST_VERSION: '1.100.1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --target "$TARGET"
+      - name: Build with the pinned self-contained CRT
+        shell: bash
+        run: |
+          set -euo pipefail
+          toolchain="+$RUST_VERSION"
+          rustc "$toolchain" -vV | grep -Fx 'commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf'
+          cargo "$toolchain" build --release --locked --target "$TARGET" --no-default-features
+          mkdir -p dist/static/slim
+          binary="target/$TARGET/release/toyboxes"
+          readelf --file-header --program-headers --dynamic "$binary" > dist/static/ELF-linkage.txt
+          if grep -Eq 'INTERP|\((NEEDED|RPATH|RUNPATH)\)' dist/static/ELF-linkage.txt; then
+            echo 'Expected a static x86-64 ELF without loader, dependencies or search path.' >&2
+            exit 1
+          fi
+          {
+            printf 'Source commit: %s\nTarget: %s\nVariant: slim\nLinker: rust-lld\n' "$GITHUB_SHA" "$TARGET"
+            rustc "$toolchain" -vV
+            uname -srmo
+          } > dist/static/BUILD.txt
+          rust_notices="$(rustc "$toolchain" --print sysroot)/share/doc/rust/COPYRIGHT-library.html"
+          python scripts/package.py --binary "$binary" --target "$TARGET" \
+            --variant slim --output-dir dist/static/slim --rust-notices "$rust_notices"
+      - name: Verify archive without build tools under an address-space ceiling
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/test_package_smoke.py
+          setpriv --no-new-privs python scripts/smoke-package.py \
+            dist/static/slim/*.zip --python-runtime none --linux-as-mib 128 --exercise-stop
+      - name: Upload verified static CI archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ToyBoxes-x86_64-unknown-linux-musl-slim
+          path: dist/static/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

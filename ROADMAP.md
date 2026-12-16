@@ -31,7 +31,8 @@ The following inventory describes the original alpha.
    restart. Extend the [initial alpha CI results](docs/audit.md) to the
    connected SDK on Windows, macOS and Linux. Test extracted [native CLI
    archives](docs/install.md) without build tools and evaluate the
-   [static Linux probe](docs/static-linux.md) before publishing it.
+   [static Linux slim artifact](docs/static-linux.md) using its
+   [separate host acceptance](docs/static-host-acceptance.md).
    Type-checking is not execution.
 2. **Explicit network capabilities.** Begin with operator-supplied connected
    endpoints, not arbitrary guest-selected hosts. Bound bytes, calls, socket

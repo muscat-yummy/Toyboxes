@@ -1,40 +1,50 @@
-# Static Linux portability probe
+# Static slim for x86-64 Linux
 
-The portable archive workflow builds the GNU/Linux variant with glibc. A
-separate experiment produced a static x86-64 Linux executable from this
-source using Rust 1.100.1 and its official musl target. No C compiler or
-system package was added for this build. The Wasm-only binary was
-**2,042,240 bytes**, stripped. ELF inspection found neither `PT_INTERP`
-nor `DT_NEEDED`. On the Debian 13 x86-64 development host it ran the
-local Wasm greeting with no build tools on the process PATH.
+Choose the static slim archive when a Linux x86-64 host cannot supply the
+GNU build's glibc loader or compatible shared libraries. It is the
+Wasm-first CLI without an embedded Python interpreter. macOS, Windows and
+GNU Linux builds keep their [existing archive paths](install.md).
 
-This was a linker and launch test, not a release archive, an Alpine
-kernel test, a tested minimum Linux version, or a provider test. The
-target can help when the glibc loader or compatible system libraries are
-missing. It still needs a suitable Linux kernel and permission to
-execute. A musl archive should not be offered until its linked musl CRT
-and Rust notices have been checked and both default and slim packages
-have passed native acceptance on the intended hosts.
+The Debian 13 x86-64 build and test used official Rust **1.100.1** and
+its x86-64 musl sysroot. No C compiler or system package was added.
+The stripped [verified executable](static-toolchain.md) is **2,042,240
+bytes**. It has neither `PT_INTERP` nor `DT_NEEDED`, `RPATH` or
+`RUNPATH`. This proves that the measured ELF does not require a loader
+or shared library at startup. It does not establish support for every
+kernel, Linux distribution, hosting sandbox or filesystem.
 
-## Repeat the probe
+The [static archive workflow](../.github/workflows/ci.yml) builds only the
+explicit slim variant for this target. This is a workflow artifact, not
+a signed release. It uses the exact compiler commit and source notices,
+and applies independent inspection and a restricted-process smoke test
+before uploading a package. The [host acceptance guide](static-host-acceptance.md)
+separates hosted CI, external process ceilings and actual provider tests.
 
-On a Linux x86-64 build host with the official Rust toolchain:
+## Reproduce the local build and ZIP
+
+Use a Linux x86-64 build machine with Rustup, Python 3.11+ and the
+required notice files from the source checkout. Downloading the pinned
+Rust components and Cargo crates is a build step, not a user runtime
+dependency.
 
 ```sh
-rustup target add --toolchain stable x86_64-unknown-linux-musl
+rustup toolchain install 1.100.1 --profile minimal --target x86_64-unknown-linux-musl
 CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
-  cargo +stable build --locked --release --no-default-features \
+  cargo +1.100.1 build --locked --release --no-default-features \
   --target x86_64-unknown-linux-musl
 
 binary=target/x86_64-unknown-linux-musl/release/toyboxes
+rust_notices="$(rustc +1.100.1 --print sysroot)/share/doc/rust/COPYRIGHT-library.html"
 readelf --program-headers --dynamic "$binary"
-test_home="$(mktemp -d)"
-env -i TOYBOXES_HOME="$test_home/home" PATH=/not-a-tool-path \
-  "$binary" run examples/hello.wasm --json
+python3 scripts/package.py --binary "$binary" --target x86_64-unknown-linux-musl \
+  --variant slim --rust-notices "$rust_notices" --output-dir dist
+setpriv --no-new-privs python3 scripts/smoke-package.py \
+  dist/ToyBoxes-0.1.0-alpha.1-x86_64-unknown-linux-musl-slim.zip \
+  --python-runtime none --linux-as-mib 128 --exercise-stop
 ```
 
-Verify that the ELF listing contains no interpreter or needed shared
-library. Expect `Hello, ToyBoxes!` in the guest log and no runtime
-download. Toolchain components and Cargo dependencies are build inputs
-only. See [the native package workflow](../.github/workflows/ci.yml)
-for supported artifact recipes; none currently emits a musl archive.
+The package tool is for trusted builds. Inspecting an arbitrary ELF header
+cannot authenticate the compiler or establish its linked libc. The exact
+upstream notices, release identity and constrained smoke are part of the
+build procedure, not authentication of a downloaded ZIP. Always verify
+the origin and the matching sidecar before running an archive.

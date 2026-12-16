@@ -3,6 +3,7 @@ from io import BytesIO
 from pathlib import Path
 import runpy
 import stat
+import struct
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -13,6 +14,8 @@ validate = functions["validate_members"]
 sidecar = functions["check_sidecar"]
 extract = functions["extract"]
 sha = functions["sha"]
+linux_dependencies = functions["linux_dependencies"]
+verify_static_notices = functions["verify_static_notices"]
 STEM = "ToyBoxes-0.1.0-alpha.1-x86_64-unknown-linux-gnu"
 
 
@@ -23,6 +26,24 @@ def make_zip(dest, entries):
             info.create_system = 3
             info.external_attr = (stat.S_IFREG | 0o644) << 16
             writer.writestr(info, data)
+
+
+def elf_headers(*records):
+    """Tiny header fixtures for a data parser only. Never launch these files."""
+    records = records or ((1, b""),)  # A PT_LOAD header, with no dynamic segment.
+    header = struct.pack("<16sHHIQQQIHHHHHH", b"\x7fELF\x02\x01\x01",
+                         3, 62, 1, 4096, 64, 0, 0, 64, 56, len(records), 0, 0, 0)
+    start = len(header) + len(records) * 56
+    headers, payloads = bytearray(), bytearray()
+    for kind, payload in records:
+        pos = start + len(payloads)
+        headers.extend(struct.pack("<IIQQQQQQ", kind, 4, pos, 0, 0, len(payload), len(payload), 1))
+        payloads.extend(payload)
+    return header + headers + payloads
+
+
+def dynamic_tags(*tags):
+    return b"".join(struct.pack("<qQ", tag, 0) for tag in (*tags, 0))
 
 
 class PackageValidation(unittest.TestCase):
@@ -76,6 +97,53 @@ class PackageValidation(unittest.TestCase):
                     (f"{STEM}/docs/guide.md", b"abc"),
                     (f"{STEM}/docs/setup.md", b"def"),
                 )
+
+
+class LinuxLinkageValidation(unittest.TestCase):
+    def inspect(self, data, static=True):
+        with TemporaryDirectory() as tmp:
+            image = Path(tmp) / "header-fixture.elf"
+            image.write_bytes(data)
+            return linux_dependencies(image, static=static)
+
+    def test_static_allows_no_dynamic_segment_or_self_relocation_tags(self):
+        self.assertEqual(self.inspect(elf_headers()), [])
+        # Static PIE can have a PT_DYNAMIC segment even without a loader.
+        self.assertEqual(self.inspect(elf_headers((2, dynamic_tags(0x6ffffffb)))), [])
+
+    def test_static_refuses_any_dynamic_dependency_or_path(self):
+        cases = [
+            (elf_headers((3, b"/lib64/ld-linux-x86-64.so.2\x00")), "PT_INTERP"),
+            (elf_headers((2, dynamic_tags(1))), "DT_NEEDED"),
+            (elf_headers((2, dynamic_tags(15))), "RPATH or RUNPATH"),
+            (elf_headers((2, dynamic_tags(29))), "RPATH or RUNPATH"),
+        ]
+        for shape, expected in cases:
+            with self.subTest(expected=expected), self.assertRaisesRegex(ValueError, expected):
+                self.inspect(shape)
+        with self.assertRaisesRegex(ValueError, "expected the GNU"):
+            self.inspect(elf_headers(), static=False)
+
+    def test_malformed_dynamic_metadata_fails_closed(self):
+        for payload, reason in [(b"bad", "incomplete"), (struct.pack("<qQ", 7, 0), "no terminating tag")]:
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                self.inspect(elf_headers((2, payload)))
+
+
+class StaticNoticeValidation(unittest.TestCase):
+    def test_exact_notice_bytes_required(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            notice = root / "test-notice.txt"
+            notice.write_bytes(b"notice\n")
+            with patch.dict(verify_static_notices.__globals__, STATIC_NOTICE_SHA256={"test-notice.txt": sha(notice)}):
+                verify_static_notices(root)
+                notice.write_bytes(b"different text\n")
+                with self.assertRaisesRegex(ValueError, "mismatched static toolchain notice"):
+                    verify_static_notices(root)
+                notice.unlink()
+                with self.assertRaisesRegex(ValueError, "missing"):
+                    verify_static_notices(root)
 
 
 if __name__ == "__main__":

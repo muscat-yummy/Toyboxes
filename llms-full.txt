@@ -21,7 +21,9 @@ default. No CLI command, manifest, or Python guest can turn it on.
 ## Install and run
 
 [Install from a platform ZIP](docs/install.md) to run without Rust,
-Cargo or host Python, when a matching binary archive is available.
+Cargo or host Python, when a matching binary archive is available. Choose
+[static slim](docs/static-linux.md) on x86-64 Linux if the GNU build's
+shared libraries are unavailable. It includes no Python guest.
 
 From the root of a trusted source checkout or unpacked source archive
 (the directory containing `Cargo.toml`), with Rust 1.90+ and Cargo:

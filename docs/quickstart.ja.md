@@ -5,7 +5,9 @@
 対応するバイナリ ZIP がある場合は、Rust・Cargo・ホストの Python を入れずに使えます。
 環境に合うファイルを選び、信頼できる配布元の `.zip.sha256` と照合してから、自分のフォルダに展開します。
 ZIP のビルド対象は Windows x64、Apple Silicon の macOS、glibc を使う Linux x86-64 です。
-Alpine など musl を使う環境に glibc 版は使えません。
+Linux x86-64 で glibc がない場合は、配布されていれば静的リンク版
+`-x86_64-unknown-linux-musl-slim.zip` を選びます。Python 実行環境は内蔵しません。
+Alpine や個別のホスティング先での動作を保証するものではありません。
 
 展開した中の `bin` と `examples` が並んでいるフォルダで実行します。
 

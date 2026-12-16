@@ -14,9 +14,20 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 MAX_FILE = 64 * 1024 * 1024
 EPOCH = (1980, 1, 1, 0, 0, 0)
+STATIC_TARGET = "x86_64-unknown-linux-musl"
+STATIC_NOTICE_HASHES = {
+    # Rust 1.100.1 src/llvm-project gitlink: 0a5579eb649d3634a9c30ac873300cc2944fa070
+    "llvm-compiler-rt-LICENSE.txt": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
+    "llvm-libunwind-LICENSE.txt": "b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d",
+    "musl-1.2.5-COPYRIGHT.txt": "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af",
+    "rust-compiler-builtins-LICENSE.txt": "ab6eec6caf0fa5775e411c7a8bc6a45c4ef2956b0980b157ab74fc5cd62a928b",
+}
+# Official Rust 1.100.1 x86-64 Linux standard-library notice.
+STATIC_RUST_NOTICE_SHA256 = "626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799"
 
 TARGETS = {
     "x86_64-unknown-linux-gnu": ("linux", "toyboxes"),
+    STATIC_TARGET: ("linux-static", "toyboxes"),
     "aarch64-apple-darwin": ("macos", "toyboxes"),
     "x86_64-pc-windows-msvc": ("windows", "toyboxes.exe"),
 }
@@ -63,7 +74,26 @@ def package_version():
     return version
 
 
-def linux_metadata(data):
+def check_static_dynamic(data, segments):
+    # A static PIE can have PT_DYNAMIC for its own relocations. It must
+    # not request a loader dependency or dynamic-library search path.
+    require(len(segments) <= 1, "multiple ELF dynamic tables")
+    for offset, length in segments:
+        require(0 < length <= 65536 and length % 16 == 0 and offset + length <= len(data),
+                "malformed ELF dynamic table")
+        terminated = False
+        for at in range(offset, offset + length, 16):
+            tag, value = struct.unpack_from("<qQ", data, at)
+            if tag == 0:  # DT_NULL
+                require(value == 0, "malformed ELF dynamic terminator")
+                terminated = True
+                continue
+            require(not terminated, "nonempty entry after ELF dynamic terminator")
+            require(tag not in (1, 15, 29), "static image has DT_NEEDED, RPATH or RUNPATH")
+        require(terminated, "missing ELF dynamic terminator")
+
+
+def linux_metadata(data, *, static=False):
     require(data.startswith(b"\x7fELF\x02\x01\x01"), "expected little-endian ELF64")
     require(data[7] in (0, 3), "unexpected ELF OS ABI")
     kind, machine, version, entry, offset, _, _, size, stride, count, _, _, _ = (
@@ -74,15 +104,28 @@ def linux_metadata(data):
     require(size == 64 and stride == 56 and 0 < count <= 128
             and size <= offset and offset + stride * count <= len(data),
             "malformed ELF program header table")
-    interpreters = []
+    interpreters, dynamic = [], []
+    entry_in_load = False
     for index in range(count):
-        kind, _, start, _, _, length, _, _ = struct.unpack_from(
+        kind, flags, start, vaddr, _, length, memory_length, _ = struct.unpack_from(
             "<IIQQQQQQ", data, offset + index * stride
         )
         if kind == 3:  # PT_INTERP
             require(0 < length <= 256 and start + length <= len(data),
                     "malformed ELF interpreter record")
             interpreters.append(data[start:start + length])
+        if static and kind == 1:  # PT_LOAD; PF_X = 1
+            require(start + length <= len(data) and length <= memory_length,
+                    "malformed ELF load segment")
+            entry_in_load |= bool(flags & 1 and vaddr <= entry < vaddr + length)
+        if static and kind == 2:  # PT_DYNAMIC
+            dynamic.append((start, length))
+    if static:
+        require(not interpreters, "static archive cannot contain an ELF interpreter")
+        require(entry_in_load, "ELF entry is not in an executable load segment")
+        check_static_dynamic(data, dynamic)
+        # Musl is selected by the pinned build, not inferred from ELF tags.
+        return {"format": "ELF64", "loader": None, "libc": "musl", "linkage": "static"}
     loader = "/lib64/ld-linux-x86-64.so.2"
     require(interpreters == [loader.encode("ascii") + b"\0"],
             "expected GNU glibc loader, not musl or a static executable")
@@ -138,6 +181,8 @@ def macos_metadata(data):
 def image_metadata(data, os_name):
     parsers = {"linux": linux_metadata, "windows": windows_metadata, "macos": macos_metadata}
     try:
+        if os_name == "linux-static":
+            return linux_metadata(data, static=True)
         return parsers[os_name](data)
     except (IndexError, struct.error) as exc:
         raise ValueError("truncated executable header") from exc
@@ -160,12 +205,15 @@ def names_in(directory, pattern):
     return files
 
 
-def toolchain_notices(copyright_path):
+def toolchain_notices(copyright_path, *, static=False):
     require(copyright_path.name == "COPYRIGHT-library.html",
             "use the build rustc sysroot's COPYRIGHT-library.html")
     copyright_html = read_file(copyright_path)
     require(b"Copyright notices for The Rust Standard Library" in copyright_html[:4096],
             "expected the Rust standard library's copyright inventory")
+    if static:
+        require(hashlib.sha256(copyright_html).hexdigest() == STATIC_RUST_NOTICE_SHA256,
+                "static archive needs the official Rust 1.100.1 x86-64 Linux notice")
     directory = copyright_path.parent / "licenses"
     require(directory.is_dir() and not directory.is_symlink(),
             "missing or invalid Rust toolchain licenses directory")
@@ -241,6 +289,8 @@ def main():
     args = parser.parse_args()
     os_name, filename = TARGETS[args.target]
     try:
+        is_static = args.target == STATIC_TARGET
+        require(not is_static or args.variant == "slim", "musl archives are slim only")
         require(args.binary.name == filename, f"binary filename must be {filename}")
         version = package_version()
         data = read_file(args.binary)
@@ -254,7 +304,13 @@ def main():
             "binary_sha256": hashlib.sha256(data).hexdigest(),
             "image": image_metadata(data, os_name),
         }
-        files = {**package_files(), **toolchain_notices(args.rust_notices)}
+        files = {**package_files(), **toolchain_notices(args.rust_notices, static=is_static)}
+        if is_static:
+            for name, digest in STATIC_NOTICE_HASHES.items():
+                notice = read_file(ROOT / "toolchain-notices" / name)
+                require(hashlib.sha256(notice).hexdigest() == digest,
+                        f"static toolchain notice digest mismatch: {name}")
+                files[f"toolchain/{name}"] = (notice, 0o644)
         files[metadata["binary"]] = (data, 0o755)
         files["PACKAGE.json"] = (
             (json.dumps(metadata, indent=2, sort_keys=True) + "\n").encode("utf-8"), 0o644

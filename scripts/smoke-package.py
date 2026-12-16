@@ -12,6 +12,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 
 MAX_ARCHIVE = 32 << 20
@@ -23,7 +24,21 @@ PART = re.compile(r"[A-Za-z0-9_.-]{1,128}\Z")
 RESERVED = {"CON", "PRN", "AUX", "NUL"} | {
     f"{prefix}{n}" for prefix in ("COM", "LPT") for n in range(1, 10)
 }
+MUSL_TARGET = "x86_64-unknown-linux-musl"
+# Independent archive-byte checks for the pinned native build toolchain.
+# The read-only ELF checks do not identify the source of any object code.
+STATIC_NOTICE_SHA256 = {
+    "toolchain/musl-1.2.5-COPYRIGHT.txt": "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af",
+    "toolchain/llvm-compiler-rt-LICENSE.txt": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
+    "toolchain/llvm-libunwind-LICENSE.txt": "b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d",
+    "toolchain/rust-compiler-builtins-LICENSE.txt": "ab6eec6caf0fa5775e411c7a8bc6a45c4ef2956b0980b157ab74fc5cd62a928b",
+    "toolchain/Rust-COPYRIGHT-library.html": "626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799",
+    "toolchain/licenses/MIT.txt": "b85dcd3e453d05982552c52b5fc9e0bdd6d23c6f8e844b984a88af32570b0cc0",
+    "toolchain/licenses/Apache-2.0.txt": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+    "toolchain/licenses/LLVM-exception.txt": "e34c58338bd89d43e709e226610d8f32b3e3c47f4ad9a99a8dc1d4ac7842488e",
+}
 TARGETS = {
+    MUSL_TARGET: ("Linux", {"x86_64", "amd64"}, "bin/toyboxes"),
     "x86_64-unknown-linux-gnu": ("Linux", {"x86_64", "amd64"}, "bin/toyboxes"),
     "aarch64-apple-darwin": ("Darwin", {"arm64", "aarch64"}, "bin/toyboxes"),
     "x86_64-pc-windows-msvc": ("Windows", {"amd64", "x86_64"}, "bin/toyboxes.exe"),
@@ -120,6 +135,13 @@ def extract(package, dest):
     return dest / package.stem
 
 
+def verify_static_notices(root):
+    for relative, digest in STATIC_NOTICE_SHA256.items():
+        notice = root / relative
+        need(notice.is_file() and sha(notice) == digest,
+             f"missing or mismatched static toolchain notice: {relative}")
+
+
 def inspect_package(root, variant):
     metadata_path = root / "PACKAGE.json"
     need(metadata_path.is_file() and metadata_path.stat().st_size <= 16 << 10,
@@ -142,16 +164,24 @@ def inspect_package(root, variant):
     need(sha(exe) == metadata.get("binary_sha256"), "packaged binary SHA-256 mismatch")
     need(all((root / p).is_file() and (root / p).stat().st_size > 0 for p in REQUIRED),
          "package missing notices, guide or sample")
+    if target == MUSL_TARGET:
+        need(variant == "slim", "the static musl target is slim only")
+        need(metadata.get("image") == {
+            "format": "ELF64", "loader": None, "libc": "musl", "linkage": "static",
+        }, "unexpected static image metadata")
+        verify_static_notices(root)
     return metadata, exe
 
 
-def linux_dependencies(path):
+def linux_dependencies(path, *, static=False):
+    """Inspect program headers and linkage, not libc identity or execution."""
     data = path.read_bytes()
-    need(len(data) >= 64 and data[:6] == b"\x7fELF\x02\x01", "expected a Linux ELF64 executable")
-    machine = struct.unpack_from("<H", data, 18)[0]
-    phoff = struct.unpack_from("<Q", data, 32)[0]
-    entsize, count = struct.unpack_from("<HH", data, 54)
-    need(machine == 62 and entsize == 56 and 0 < count <= 128 and phoff + entsize * count <= len(data),
+    need(len(data) >= 64 and data[:7] == b"\x7fELF\x02\x01\x01", "expected a Linux ELF64 executable")
+    kind, machine, version, entry, phoff = struct.unpack_from("<HHIQQ", data, 16)
+    ehsize, entsize, count = struct.unpack_from("<HHH", data, 52)
+    need(kind in (2, 3) and machine == 62 and version == 1 and entry != 0
+         and ehsize == 64 and entsize == 56 and phoff >= ehsize
+         and 0 < count <= 128 and phoff + entsize * count <= len(data),
          "invalid or mismatched Linux program headers")
     loads, interp, dynamic = [], [], []
     for i in range(count):
@@ -163,17 +193,27 @@ def linux_dependencies(path):
             dynamic.append((off, size))
         if kind == 3:
             interp.append(data[off:off + size])
-    need(interp == [b"/lib64/ld-linux-x86-64.so.2\x00"] and len(dynamic) == 1,
-         "expected the GNU x86-64 system loader")
-    offset, size = dynamic[0]
+    if static:
+        need(not interp, "static Linux binary must not contain PT_INTERP")
+    else:
+        need(interp == [b"/lib64/ld-linux-x86-64.so.2\x00"] and len(dynamic) == 1,
+             "expected the GNU x86-64 system loader")
+    need(len(dynamic) <= 1, "multiple ELF dynamic segments")
     tags = {}
-    for start in range(offset, offset + size, 16):
-        need(start + 16 <= offset + size, "incomplete ELF dynamic entry")
-        key, value = struct.unpack_from("<qQ", data, start)
-        if key == 0:
-            break
-        tags.setdefault(key, []).append(value)
+    if dynamic:
+        offset, size = dynamic[0]
+        need(size != 0 and size % 16 == 0, "incomplete ELF dynamic entry")
+        for start in range(offset, offset + size, 16):
+            key, value = struct.unpack_from("<qQ", data, start)
+            if key == 0:
+                break
+            tags.setdefault(key, []).append(value)
+        else:
+            raise ValueError("ELF dynamic segment has no terminating tag")
     need(15 not in tags and 29 not in tags, "package must not embed RPATH or RUNPATH")
+    if static:
+        need(1 not in tags, "static Linux binary must not contain DT_NEEDED")
+        return []
     need(5 in tags and 10 in tags, "missing ELF dynamic string table")
     addr, size = tags[5][0], tags[10][0]
     for offset, base, length in loads:
@@ -195,7 +235,69 @@ def linux_dependencies(path):
     return libraries
 
 
-def smoke(root, metadata, exe, scratch, expects_python):
+def linux_child_limit(as_mib):
+    if as_mib is None:
+        return None
+    need(sys.platform == "linux" and 1 <= as_mib <= 4096,
+         "--linux-as-mib requires Linux and a limit in 1..4096 MiB")
+    import resource
+
+    # Local, single-threaded QA only. Pre-exec Linux RLIMIT_AS is not a
+    # whole-machine/provider cap and does not restrict CPU or networking.
+    def apply():
+        cap = as_mib * 1024 * 1024
+        resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
+
+    return apply
+
+
+def smoke_stop(command, exe, examples, cwd, env, preexec):
+    """Check that stopping one finite job does not stop its peer."""
+    for name in ("west", "east"):
+        command("create", examples / "hosting" / f"{name}.toybox")
+    with subprocess.Popen(
+        [str(exe), "start", "west", "east", "--json"], cwd=cwd, env=env,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, preexec_fn=preexec,
+    ) as owner:
+        def await_usage(count):
+            deadline = time.monotonic() + 5
+            while True:
+                stats = command("stats")
+                if stats["running"] == count:
+                    need(stats["used"] == {"cpu": count, "memory": count * (8 << 20), "storage": 0},
+                         "unexpected live reservation after start/stop")
+                    return
+                need(owner.poll() is None and time.monotonic() < deadline,
+                     f"foreground owner exited early or timed out waiting for {count} active jobs")
+                time.sleep(0.02)
+
+        try:
+            await_usage(2)
+            command("stop", "west")
+            await_usage(1)
+            states = {row["name"]: row["state"] for row in command("list")}
+            need(states == {"west": "stopped", "east": "running"},
+                 "stopping one guest affected the other")
+            command("stop", "east")
+            out, err = owner.communicate(timeout=5)
+            report = json.loads(out)
+            need(owner.returncode == 1 and not err and report["ok"] is False
+                 and report["error"]["code"] == "E_STOPPED",
+                 "foreground stop did not return the expected outcome")
+            outcomes = {g["name"]: g["error"]["code"] for g in report["data"]}
+            need(outcomes == {"west": "E_STOPPED", "east": "E_STOPPED"},
+                 "unexpected outcomes after stopping both guests")
+            await_usage(0)
+        finally:
+            if owner.poll() is None:
+                owner.kill()
+                owner.wait(timeout=5)
+    for name in ("west", "east"):
+        command("remove", name)
+    need(command("list") == [], "stop smoke left a registration behind")
+
+
+def smoke(root, metadata, exe, scratch, expects_python, as_mib=None, exercise_stop=False):
     system, arches, _ = TARGETS[metadata["target"]]
     need(system == platform.system() and platform.machine().lower() in arches,
          f"not on a native test host for {metadata['target']}")
@@ -221,10 +323,12 @@ def smoke(root, metadata, exe, scratch, expects_python):
     else:
         need(exe.stat().st_mode & stat.S_IXUSR, "binary is missing executable ZIP metadata")
 
+    preexec = linux_child_limit(as_mib)
+
     def command(*args, error=None):
         result = subprocess.run(
             [str(exe), *map(str, args), "--json"], cwd=cwd, env=env,
-            capture_output=True, timeout=20,
+            capture_output=True, timeout=20, preexec_fn=preexec,
         )
         need(not result.stderr, f"unexpected stderr for {args[0]}: {result.stderr[:256]!r}")
         envelope = json.loads(result.stdout)
@@ -267,12 +371,18 @@ def smoke(root, metadata, exe, scratch, expects_python):
     command("remove", "hello")
     command("remove", "receipt")
     need(command("list") == [], "pool did not become empty after remove")
+    if exercise_stop:
+        need(metadata["target"] == MUSL_TARGET, "--exercise-stop is for static Linux archives only")
+        smoke_stop(command, exe, examples, cwd, env, preexec)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("zip", type=Path)
     parser.add_argument("--python-runtime", choices=("embedded", "none"), default="embedded")
+    parser.add_argument("--linux-as-mib", type=int, help="apply Linux RLIMIT_AS to each CLI child")
+    parser.add_argument("--exercise-stop", action="store_true",
+                        help="check selective stop and lease release on static Linux")
     args = parser.parse_args()
     expects_python = args.python_runtime == "embedded"
     variant = "default" if expects_python else "slim"
@@ -283,13 +393,16 @@ def main():
             scratch = Path(temp).resolve()
             root = extract(package, scratch)
             metadata, exe = inspect_package(root, variant)
-            libs = linux_dependencies(exe) if metadata["target"].endswith("-linux-gnu") else None
-            smoke(root, metadata, exe, scratch, expects_python)
+            target = metadata["target"]
+            linux = target in (MUSL_TARGET, "x86_64-unknown-linux-gnu")
+            libs = linux_dependencies(exe, static=(target == MUSL_TARGET)) if linux else None
+            smoke(root, metadata, exe, scratch, expects_python, args.linux_as_mib, args.exercise_stop)
         print(json.dumps({
-            "package": package.name, "sha256": digest, "target": metadata["target"],
+            "package": package.name, "sha256": digest, "target": target,
             "variant": variant, "linux_needed": libs, "native_smoke": "passed",
+            "address_space_limit_mib": args.linux_as_mib, "selective_stop_checked": args.exercise_stop,
         }))
-    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, IndexError, TypeError,
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError, TypeError,
             zipfile.BadZipFile, struct.error) as exc:
         sys.exit(f"Package verification failed: {exc}")
 

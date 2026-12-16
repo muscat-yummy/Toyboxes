@@ -4,3 +4,6 @@ runtimes/python/*.py text eol=lf
 runtimes/python/SHA256SUMS text eol=lf
 runtimes/python/licenses/*.txt text eol=lf
 *.wasm -text
+
+# Preserve digests of upstream static CRT notices.
+toolchain-notices/*.txt text eol=lf

@@ -9,7 +9,8 @@ connection. A compatible OS and its normal system libraries are required.
 
 | Target in archive name | Host |
 | --- | --- |
-| `x86_64-unknown-linux-gnu` | 64-bit Intel/AMD Linux with glibc. No Alpine/musl compatibility claim. |
+| `x86_64-unknown-linux-gnu` | 64-bit Intel/AMD Linux with the required glibc system libraries. |
+| `x86_64-unknown-linux-musl` (slim only) | Static 64-bit Intel/AMD Linux candidate for hosts missing glibc. No embedded Python. |
 | `aarch64-apple-darwin` | Apple Silicon Mac. Intel Macs are not covered by this archive. |
 | `x86_64-pc-windows-msvc` | 64-bit Intel/AMD Windows. A matching Windows system/CRT environment is required. |
 
@@ -21,6 +22,13 @@ System requirements are those of the native binary that the release
 workflow built and tested, not the minimum OS a Rust target might support.
 Consult the build verification for the exact artifact. Linux expects the
 standard glibc loader; an old glibc can still fail with a missing symbol.
+The static musl archive does not require an ELF interpreter or shared
+libraries. It still needs a compatible x86-64 Linux kernel and permission
+to execute, and managed commands need a writable filesystem with working
+locks. Header inspection and a local smoke test do not establish support
+for Alpine, an older kernel, or a hosting provider. Check the verification
+record for the exact artifact.
+
 macOS `PACKAGE.json` records the minimum deployment version encoded in
 the binary, not evidence of a test on that version.
 
@@ -133,10 +141,40 @@ does not require a Rust toolchain.
 For the slim archive build with `--no-default-features` and package the
 result with `--variant slim`. Use a distinct build output or save the
 default binary before overwriting it. CLI distributions do not enable
-the experimental connected I/O SDK. The tool validates native executable
-headers and architecture, not Rust features, compiler provenance or
-runtime dependencies. Run the [archive smoke checks](distribution-review.md) against the
-extracted artifact for each target before release.
+the experimental connected I/O SDK.
+
+### Build the static Linux slim archive
+
+Run this only on the build host. On x86-64 Linux, use the official Rust
+1.100.1 toolchain and its bundled linker and musl target. No separate
+system musl toolchain is needed for ToyBoxes.
+
+```sh
+rustup toolchain install 1.100.1 --profile minimal --target x86_64-unknown-linux-musl
+CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
+  cargo +1.100.1 build --release --locked --target x86_64-unknown-linux-musl --no-default-features
+rust_notices="$(rustc +1.100.1 --print sysroot)/share/doc/rust/COPYRIGHT-library.html"
+python3 scripts/package.py \
+  --binary target/x86_64-unknown-linux-musl/release/toyboxes \
+  --target x86_64-unknown-linux-musl --variant slim \
+  --rust-notices "$rust_notices" --output-dir dist/musl
+```
+
+The resulting archive name ends in `-x86_64-unknown-linux-musl-slim.zip`.
+The packager rejects an interpreter, needed shared libraries, library
+search paths, or mismatched notices. It includes the pinned Rust 1.100.1
+standard-library, musl, LLVM compiler-rt, LLVM libunwind and Rust
+compiler-builtins notices.
+Extract it and run it using the same Linux commands above. This archive is not a default build and cannot use the
+Python examples without a separately configured compatible interpreter.
+
+### Packaging verification
+
+The tool checks native executable headers, architecture and the expected
+linkage profile. It does not establish the binary's compiler provenance,
+Rust features, or minimum supported system. Run the [archive smoke
+checks](distribution-review.md) against each target's extracted artifact
+before release.
 
 The tool writes an archive and its SHA-256 sidecar without replacing
 existing output files. File ordering, modes and timestamps are fixed, and

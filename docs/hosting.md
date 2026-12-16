@@ -7,8 +7,11 @@ Do not stop a shared or production instance to run it.
 
 ## Environment
 
-Build on a compatible machine and transfer the resulting `toyboxes` executable
-and `examples/` directory. Record the tool version, binary SHA-256, target OS,
+Use a trusted [portable ZIP](install.md) or build on a compatible machine
+and transfer the executable, notices and `examples/` directory. The
+[static slim x86-64 Linux package](static-host-acceptance.md) does not
+need a glibc loader but still needs a suitable kernel and executable,
+writable local storage. Record the tool version, binary SHA-256, target OS,
 CPU architecture, system library version, effective user, provider-assigned
 memory/CPU/disk and provider-reported whole-application peak. The logical pool
 should leave room for the OS, interpreter and control commands. One local
