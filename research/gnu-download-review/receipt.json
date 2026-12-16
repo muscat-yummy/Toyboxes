@@ -1,0 +1,129 @@
+{
+  "archive": "ToyBoxes-GNU-review-9ca14a3.zip",
+  "archive_bytes": 8026198,
+  "archive_sha256": "19f63d5c0a41791b242815e40feda84a79a524fb35760512f1ece637def59c0e",
+  "local_diagnostic_scope": {
+    "guest_executed": false,
+    "other_platforms_checked": false,
+    "per_child_as_mib": 128,
+    "platform": "Linux x86-64 GNU"
+  },
+  "member_count": 6,
+  "packages": {
+    "default": {
+      "archive": "ToyBoxes-0.1.0-alpha.1-x86_64-unknown-linux-gnu.zip",
+      "archive_bytes": 4194605,
+      "archive_sha256": "d3f4d15a7e15ad201d2d821fde483d55474124bd3273c7e44647986daf561cbb",
+      "binary_bytes": 2326672,
+      "binary_sha256": "0e0c1453d9d2a5da06c51104e8541cc20266abc9198f57ea19c1ce8c9efc45fe",
+      "dynamic_dependencies": [
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "proof": {
+        "check_config_details": {
+          "env_key_count": 0,
+          "filesystem": "none",
+          "fuel": 100000,
+          "limits": {
+            "cpu": 125,
+            "memory": 8388608,
+            "storage": 32768
+          },
+          "network": "deny",
+          "restart": "never",
+          "runtime": "wasm",
+          "runtime_verified": false,
+          "schema_version": 1,
+          "scope": "manifest_and_entry_metadata"
+        },
+        "doctor": {
+          "pool": {
+            "home_source": "override",
+            "status": "absent"
+          },
+          "python": {
+            "embedded": true,
+            "override_state": "unset",
+            "selected": "embedded"
+          },
+          "schema_version": 1,
+          "version": "0.1.0-alpha.1",
+          "wasm": {
+            "mode": "builtin"
+          }
+        },
+        "legacy_check_config": "unchanged",
+        "pool_created": false
+      }
+    },
+    "slim": {
+      "archive": "ToyBoxes-0.1.0-alpha.1-x86_64-unknown-linux-gnu-slim.zip",
+      "archive_bytes": 3824424,
+      "archive_sha256": "ed36442a38877f09b86b739a0f117adcc0646dda21105c5320011fa77bd5c79b",
+      "binary_bytes": 1955704,
+      "binary_sha256": "abf707028afda90f0e2764bc96be0d7f112e8f5cdc2faab24f891c52ba60dd49",
+      "dynamic_dependencies": [
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "proof": {
+        "check_config_details": {
+          "env_key_count": 0,
+          "filesystem": "none",
+          "fuel": 100000,
+          "limits": {
+            "cpu": 125,
+            "memory": 8388608,
+            "storage": 32768
+          },
+          "network": "deny",
+          "restart": "never",
+          "runtime": "wasm",
+          "runtime_verified": false,
+          "schema_version": 1,
+          "scope": "manifest_and_entry_metadata"
+        },
+        "doctor": {
+          "pool": {
+            "home_source": "override",
+            "status": "absent"
+          },
+          "python": {
+            "embedded": false,
+            "override_state": "unset",
+            "selected": "unavailable"
+          },
+          "schema_version": 1,
+          "version": "0.1.0-alpha.1",
+          "wasm": {
+            "mode": "builtin"
+          }
+        },
+        "legacy_check_config": "unchanged",
+        "pool_created": false
+      }
+    }
+  },
+  "schema_version": 1,
+  "source_actions": {
+    "artifact_bytes": 8029461,
+    "artifact_id": 16992283448,
+    "artifact_sha256": "88d35d1abad576da24a7fcb73de89a2582ef64dfa4bca221aa435eddc9175bd1",
+    "build_receipt": {
+      "bytes": 325,
+      "sha256": "71158454698e897a93efbdbd8e6e13d6e4fe9547a8630c012982b1adae3659bb"
+    },
+    "job_id": 153378520663,
+    "run_id": 49784781653,
+    "rust_commit": "20ddd01716a87c0fcf06ae4752d85a4abc15bcdf",
+    "rust_release": "1.100.1"
+  },
+  "source_commit": "9ca14a3a087a03ce64ef77ef5684b0d210e29fc1",
+  "target": "x86_64-unknown-linux-gnu",
+  "transport": {
+    "compression": "stored",
+    "not_a_release": true
+  },
+  "version": "0.1.0-alpha.1"
+}

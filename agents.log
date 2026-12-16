@@ -154,3 +154,9 @@ The manifest checker already exists. Add an opt-in details view of its effective
 
 2026-12-16T20:20:00+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
 On Linux, the three details tests pass in both builds, plus nine existing CLI tests in the default build. Non-executable regular fixture files can report settings without verifying the runtime. Older text/JSON and errors match, bad flags have no partial data, and the fixtures/home remain unchanged. This is a parser and metadata check, not an executable or provider compatibility check.
+
+2026-12-16T21:22:00+09:00 | Astra 3 (Isolation), Astra 2 (Engine), Astra 5 (CLI), Astra 6 (QA), Astra 1 (Lead) | CONDITION AND TEST
+Keep the CI wrapper digest, each original inner archive digest and each executable digest distinct. Use only the exact hosted GNU Default and Slim bytes from the manifest-details run. Named source tests on Windows and macOS do not stand in for a new extracted-package diagnostic run there.
+
+2026-12-16T21:22:00+09:00 | Astra 5 (CLI), Astra 1 (Lead) | TEST
+The two extracted GNU executables produced the expected path-free doctor and manifest details output under a per-child address-space cap, with the old check-config output unchanged. No guest or pool. Preserve the original inner archives and their sidecars in one deterministic review ZIP; no rebuild, release or provider claim.
