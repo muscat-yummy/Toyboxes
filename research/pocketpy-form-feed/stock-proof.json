@@ -1,0 +1,18 @@
+{
+  "source_commit": "ae320391ab0e63495aa5020a9c7da2db3afb06d9",
+  "elf_sha256": "fa904723d8013a45dfed47b0e9ac2ebd078f5b150ba12ee5eba0e770caf0f9d5",
+  "guest_sha256": "f2035cbd670cee38d5d9e85f3606c45ca972acb35233bd6ae90dc67c5a46ff1c",
+  "as_mib_each_child": 128,
+  "serializer": {
+    "log": "{\"excerpt\": \"\u6c34\u702c / Page 1: \\\"\u306f\u3044\\\"\\x0c\u68ee\u4e0b / Page 2: C:\\\\notes\"}\n",
+    "fuel_used": 14127056,
+    "source_sha256": "121d225b48da5df80639a789c8bd4bcbc23d4bb2128506d762ecade4c9ee642f",
+    "strict_host_matches": false,
+    "strict_host_error": "Invalid \\escape"
+  },
+  "parser": {
+    "log": "match\nrefused\n",
+    "fuel_used": 14690068,
+    "source_sha256": "e5a17309800959db8085b36f85ff0a17040dd7d445be8b580ecc7fcb560126b6"
+  }
+}

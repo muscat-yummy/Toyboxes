@@ -1,0 +1,8 @@
+name = "exercise"
+entry = "document.py"
+runtime = "python"
+memory = "9MiB"
+storage = "0B"
+cpu = "0.25core"
+filesystem = "none"
+network = "deny"

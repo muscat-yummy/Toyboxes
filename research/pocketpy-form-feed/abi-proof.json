@@ -1,0 +1,298 @@
+{
+  "candidate": {
+    "bytes": 370722,
+    "exports": [
+      [
+        "memory",
+        "memory",
+        0
+      ],
+      [
+        "_start",
+        "function",
+        1023,
+        [
+          [],
+          []
+        ]
+      ]
+    ],
+    "functions": 1019,
+    "imports": [
+      [
+        "toyboxes",
+        "source",
+        [
+          [
+            "i32",
+            "i32"
+          ],
+          [
+            "i32"
+          ]
+        ]
+      ],
+      [
+        "toyboxes",
+        "log",
+        [
+          [
+            "i32",
+            "i32"
+          ],
+          [
+            "i32"
+          ]
+        ]
+      ],
+      [
+        "toyboxes",
+        "env",
+        [
+          [
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          [
+            "i32"
+          ]
+        ]
+      ],
+      [
+        "toyboxes",
+        "read",
+        [
+          [
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          [
+            "i32"
+          ]
+        ]
+      ],
+      [
+        "toyboxes",
+        "write",
+        [
+          [
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          [
+            "i32"
+          ]
+        ]
+      ]
+    ],
+    "max_body": 18265,
+    "max_locals": 37,
+    "memory_pages": [
+      18,
+      null
+    ],
+    "sections": {
+      "1": {
+        "bytes": 310,
+        "sha256": "19fabead841fa50fdaf0ae0b156a703dadd7d07f90883e322d37d633bd06203b"
+      },
+      "10": {
+        "bytes": 271480,
+        "sha256": "cc968a7d8d0be1864ce4bb0265fda56044f1aedf93126ee93d5a6296f8c8f10f"
+      },
+      "11": {
+        "bytes": 97010,
+        "sha256": "5348a2a907241ff756fdafb0205baa1c7a36de2703f21170b90388b50b9689f2"
+      },
+      "2": {
+        "bytes": 82,
+        "sha256": "9fbfb4d6b93d3129e9efe7e76f702ce354753c3f17caa9618cffea7bdb45e098"
+      },
+      "3": {
+        "bytes": 1021,
+        "sha256": "0f5fa1ea82724fba4f2ad4bd616d131c0d07ae6e49794356c5c96814878fa339"
+      },
+      "4": {
+        "bytes": 7,
+        "sha256": "1c6058c250ad3bc8c34e0ce9c7867f090f84604d2b0428b911c508d85cb5ed5a"
+      },
+      "5": {
+        "bytes": 3,
+        "sha256": "e3c4e8c4be74ea7897d60436685f5014a88654a4f415f7e08b959984bf15f5d0"
+      },
+      "6": {
+        "bytes": 8,
+        "sha256": "e8e98690a80a9c24822da31880053d2c2a2dbf86b5e1989d57c714bede27d990"
+      },
+      "7": {
+        "bytes": 20,
+        "sha256": "15a6251d26c2c1fcc339dbee79faa6c4a6a493bef036082783bb5ca080c178b7"
+      },
+      "9": {
+        "bytes": 746,
+        "sha256": "b91f45fb5989dd899cd04c68636a6248df950fd3170b5661a53a17b06c2b17b7"
+      }
+    },
+    "sha256": "257ef4142ca21841673e31f8200e8da3e5ce3ee324ba9e0bd9cefcd5638cf1f0",
+    "sum_locals": 2552,
+    "table_entries": [
+      420,
+      420
+    ],
+    "types": 47
+  },
+  "stock": {
+    "bytes": 370569,
+    "exports": [
+      [
+        "memory",
+        "memory",
+        0
+      ],
+      [
+        "_start",
+        "function",
+        1021,
+        [
+          [],
+          []
+        ]
+      ]
+    ],
+    "functions": 1017,
+    "imports": [
+      [
+        "toyboxes",
+        "source",
+        [
+          [
+            "i32",
+            "i32"
+          ],
+          [
+            "i32"
+          ]
+        ]
+      ],
+      [
+        "toyboxes",
+        "log",
+        [
+          [
+            "i32",
+            "i32"
+          ],
+          [
+            "i32"
+          ]
+        ]
+      ],
+      [
+        "toyboxes",
+        "env",
+        [
+          [
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          [
+            "i32"
+          ]
+        ]
+      ],
+      [
+        "toyboxes",
+        "read",
+        [
+          [
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          [
+            "i32"
+          ]
+        ]
+      ],
+      [
+        "toyboxes",
+        "write",
+        [
+          [
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          [
+            "i32"
+          ]
+        ]
+      ]
+    ],
+    "max_body": 18265,
+    "max_locals": 37,
+    "memory_pages": [
+      18,
+      null
+    ],
+    "sections": {
+      "1": {
+        "bytes": 310,
+        "sha256": "19fabead841fa50fdaf0ae0b156a703dadd7d07f90883e322d37d633bd06203b"
+      },
+      "10": {
+        "bytes": 271329,
+        "sha256": "f02c5c7f4e66a4361b2510ed0c0d2c78ff9a9ac053a627872c01f0863fbf5da3"
+      },
+      "11": {
+        "bytes": 97010,
+        "sha256": "d4c2800176fc2e824eb690f3e843f878ebe64425275ee7e7c801c6c754f88780"
+      },
+      "2": {
+        "bytes": 82,
+        "sha256": "9fbfb4d6b93d3129e9efe7e76f702ce354753c3f17caa9618cffea7bdb45e098"
+      },
+      "3": {
+        "bytes": 1019,
+        "sha256": "0ca348bb429f91a788c24ef844414cb4c3f23d4f64ec62ec12647538a42f76b4"
+      },
+      "4": {
+        "bytes": 7,
+        "sha256": "1c6058c250ad3bc8c34e0ce9c7867f090f84604d2b0428b911c508d85cb5ed5a"
+      },
+      "5": {
+        "bytes": 3,
+        "sha256": "e3c4e8c4be74ea7897d60436685f5014a88654a4f415f7e08b959984bf15f5d0"
+      },
+      "6": {
+        "bytes": 8,
+        "sha256": "e8e98690a80a9c24822da31880053d2c2a2dbf86b5e1989d57c714bede27d990"
+      },
+      "7": {
+        "bytes": 20,
+        "sha256": "4b34caabd53c482b263066cdd02175f26091065355518345fa624913be7dcab8"
+      },
+      "9": {
+        "bytes": 746,
+        "sha256": "ed34830e4b77a0bd59336df5e2fd8ef077808fc4bd616df3f4974a2c8a3cc730"
+      }
+    },
+    "sha256": "f2035cbd670cee38d5d9e85f3606c45ca972acb35233bd6ae90dc67c5a46ff1c",
+    "sum_locals": 2550,
+    "table_entries": [
+      420,
+      420
+    ],
+    "types": 47
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "elf_sha256": "fa904723d8013a45dfed47b0e9ac2ebd078f5b150ba12ee5eba0e770caf0f9d5",
+  "stock_sha256": "f2035cbd670cee38d5d9e85f3606c45ca972acb35233bd6ae90dc67c5a46ff1c",
+  "candidate_sha256": "257ef4142ca21841673e31f8200e8da3e5ce3ee324ba9e0bd9cefcd5638cf1f0",
+  "fixture_sha256": "ca90075b75e71b1d7ba02e2613739baca9d23397607f5bc8626d52a1a123dec0",
+  "external_per_child_as_mib": 128,
+  "source_tree": "6594f341ca61b7750d1f4fe7a2f1b4055a2afa51",
+  "stock_document_witness": {
+    "log": "{\"excerpt\": \"\u6c34\u702c / Page 1: \\\"\u306f\u3044\\\"\\x0c\u68ee\u4e0b / Page 2: C:\\\\notes\"}\n",
+    "fuel_used": 14127056,
+    "source_sha256": "121d225b48da5df80639a789c8bd4bcbc23d4bb2128506d762ecade4c9ee642f",
+    "strict_host_matches": false,
+    "strict_host_error": "Invalid \\escape"
+  },
+  "candidate_document": {
+    "log": "{\"text\": \"\u6c34\u702c / Page 1: \\\"\u306f\u3044\\\"\\f\u68ee\u4e0b / Page 2: C:\\\\notes\"}\n",
+    "fuel_used": 14611785
+  },
+  "candidate_key": {
+    "log": "{\"page\\fbreak\": 2}\nMATCH\n",
+    "fuel_used": 14503131
+  },
+  "controls_stock_then_candidate": [
+    {
+      "log": "{\"ordinary\": \"quote: \\\" backslash: \\\\ newline: \\n return: \\r tab: \\t backspace: \\b\"}\n'a\\x0cb'\n{\"station\": \"\u6c34\u702c\"}\n",
+      "fuel_used": 14507415
+    },
+    {
+      "log": "{\"ordinary\": \"quote: \\\" backslash: \\\\ newline: \\n return: \\r tab: \\t backspace: \\b\"}\n'a\\x0cb'\n{\"station\": \"\u6c34\u702c\"}\n",
+      "fuel_used": 14503199
+    }
+  ],
+  "reports_stock_then_candidate": [
+    {
+      "log": "Above 34 : [37]\n",
+      "fuel_used": 15560953
+    },
+    {
+      "log": "Above 34 : [37]\n",
+      "fuel_used": 15555475
+    }
+  ]
+}

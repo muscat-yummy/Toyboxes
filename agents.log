@@ -175,3 +175,9 @@ Exact UTF-8 and control cases, short writes, I/O failure and CLI output passed. 
 
 2026-12-17T02:19:52+09:00 | Astra 3 (Isolation), Astra 4 (Languages), Astra 1 (Lead) | CONDITION AND DECISION
 Keep the measured plain-output change and bring in the managed walkthrough from the shared product parent. Preserve both earlier engineering records. The walkthrough still names its original archive; it is not evidence for a newly built archive. Review one fresh GNU/Linux Slim package and verify its own lifecycle and human-versus-JSON log readback without re-running the performance study.
+
+2026-12-17T03:25:09+09:00 | Astra 4 (Languages), Astra 6 (QA), Astra 2 (Engine), Astra 3 (Isolation), Astra 1 (Lead) | TEST AND DECISION
+A fixed two-page excerpt exposed a format mismatch: stock PocketPy produced a Python hexadecimal escape for its page break, and strict JSON rejected the record. The guest read a fixed standard short form-feed escape but not the equivalent Unicode escape. Test only the standard short escape on JSON output, preserving ordinary string repr, the decoder and all host capabilities. The pages-array application format already passed on stock: both empty pages survived and the strict reader recovered the original text.
+
+2026-12-17T03:26:14+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 6 (QA), Astra 1 (Lead) | TEST AND DECISION
+The stock rebuild matched exactly, and two detached builds matched each other. The candidate's form-feed escapes in a document value and an object key matched strict CPython JSON and round-tripped as trusted guest records. The independent import/export check, ordinary escapes and repr, and the existing private-file report passed with unchanged limits and under the fuel guard. Keep it as opt-in research; no broader JSON claim, bundled change, provider result or timing.

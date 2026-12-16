@@ -1,0 +1,19 @@
+{
+  "archive_sha256": [
+    "077a6df5d9adc5bdcb1f1f59f9e5910ee2d1b16ab62816f58b1d152baaa20287",
+    "92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72"
+  ],
+  "candidate_builds": 2,
+  "candidate_bytes": 370722,
+  "candidate_sha256": "257ef4142ca21841673e31f8200e8da3e5ce3ee324ba9e0bd9cefcd5638cf1f0",
+  "patch_sha256": "d02ba9f5fbd2de93ceb5fb719f95d8e72d3656124629ce20ad862e7d9168c9d7",
+  "recipe_sha256": "cb7487a4379fdd19b17278bbd887ebd3aa39bd5c0644964e7755d569f713f63b",
+  "runtime_inputs": {
+    "csv.py": "44f8b78a3ff3b7209071962236980f423efc414d070b99360f981eb4892f270f",
+    "deny.c": "1303d28e5aba8f1fad696a042b525c52d6800a1b5d871fe5bca86d542e675c86",
+    "guest.c": "32cc000b85a253beadb9499a35fa3ce6816abf8d940498cafe529330d7e69cab",
+    "pocketpy.wasm": "f2035cbd670cee38d5d9e85f3606c45ca972acb35233bd6ae90dc67c5a46ff1c",
+    "rebuild.py": "c7a89d424a491782c2eece8b533024f2f04f1d6ba37622acbdc3e888b0705ed5"
+  },
+  "stock_sha256": "f2035cbd670cee38d5d9e85f3606c45ca972acb35233bd6ae90dc67c5a46ff1c"
+}
