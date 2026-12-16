@@ -8,3 +8,6 @@ runtimes/python/licenses/*.txt text eol=lf
 
 # Preserve digests of upstream static CRT notices.
 toolchain-notices/*.txt text eol=lf
+
+# Preserve the pinned inputs to the in-place interpreter research harness.
+/research/inplace-wasm/fixtures/*.wat text eol=lf

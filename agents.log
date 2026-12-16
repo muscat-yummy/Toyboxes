@@ -118,3 +118,12 @@ A fresh Store does not make a deterministic guest error transient. The registere
 
 2026-12-16T12:42:59+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST AND DECISION
 With a trusted local fixture temporarily missing, all three normal starts failed before execution, released all reservations and did not run after the same verified bytes were restored. One explicit foreground restart succeeded in each home. Document the manual recovery and policy gap; do not add an entry-wait or auto-retry flag on this evidence.
+
+2026-12-16T12:57:17+09:00 | Astra 1 (Lead), Astra 2 (Engine), Astra 3 (Isolation) | PROPOSAL AND CONDITION
+Test a bytecode-in-place alternative rather than another Wasmi dispatch flag. DLR's upstream checked wrapper avoids unchecked store handles in the example, but its default bulk-operation weights and allocator contract are not ours. Pin the crate and use only small trusted no-import fixtures, fixed memories and finite weighted grants. Do not adapt the product scheduler or grant host effects.
+
+2026-12-16T12:57:17+09:00 | Astra 4 (Languages), Astra 6 (QA) | TEST
+The two pinned runners matched independent calibration, checksum and rolling-memory results. The sliced finite loop matched the single-grant result; the exhausted first call did not allow later calls. The null-table trap did not change the following state, and two new stores started independently. Fuel counters are engine-specific; the DLR trap path does not expose a used-fuel total.
+
+2026-12-16T12:57:17+09:00 | Astra 5 (CLI), Astra 1 (Lead) | TEST AND DECISION
+DLR reduced cold preparation and the stripped runner size, but the warm checksum loop took 14.27 times the Wasmi median child CPU. That misses the two-times screen, regardless of the memory savings. Keep the independent implementation as research evidence; do not switch ToyBoxes.
