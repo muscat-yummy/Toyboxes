@@ -1,0 +1,8 @@
+name = "offline-station-summary"
+entry = "report.py"
+runtime = "python"
+memory = "9MiB"
+storage = "0B"
+filesystem = "none"
+network = "deny"
+restart = "never"

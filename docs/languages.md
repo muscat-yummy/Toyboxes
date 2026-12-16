@@ -87,6 +87,13 @@ million fuel (181,588,438 used; 10 MiB logical, 1 core). The 100 million
 default fuel is not sufficient for every CSV. These workload observations
 are neither process-memory guarantees nor whole-service benchmarks.
 
+## Keep helpers separate in an offline report
+
+A [first-party two-module study](python-module-freeze.md) compares a
+single linked entry with real imports in a separately built, explicitly
+selected research guest. It does not change the stock interpreter or add
+a filesystem import path.
+
 ## Compatibility and resources
 
 - Use one UTF-8 script up to 1 MiB, without embedded NUL bytes. There is no

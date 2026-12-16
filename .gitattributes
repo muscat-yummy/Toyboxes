@@ -10,3 +10,8 @@ runtimes/python/licenses/*.txt text eol=lf
 
 # Preserve digests of upstream static CRT notices.
 toolchain-notices/*.txt text eol=lf
+
+# Preserve bytes pinned by the two alternative offline module proofs.
+/research/python-module-freeze/*.py text eol=lf
+/research/python-module-freeze/*.toybox text eol=lf
+/research/python-module-freeze/*.json text eol=lf

@@ -136,3 +136,9 @@ A preparation error used a separate settlement path: it committed failed rows, t
 
 2026-12-16T14:23:02+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
 A missing second fixture produced no guest output and zero fuel. On successful settlement, both failed rows were committed and their execution locks were available while the original Batch was retained. A separate local commit I/O error left the active rows and locks unchanged until owner drop; ordinary recovery then reclaimed them. The existing callback test checks it observes committed state while the guard is still held.
+
+2026-12-16T16:21:22+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 4 (Languages), Astra 1 (Lead) | OBJECTION AND DECISION
+The stock guest consumes one script; private data files are not a Python import path. Confirm the cheap option first: a stock guest passed two explicit namespace dictionaries with an intentionally transferred function, but an ordinary sibling import failed. Keep that small linked-entry alternative. To prove real imports, use only two pinned names in the existing frozen registry in a separate explicit guest, never a new filesystem callback or installer.
+
+2026-12-16T16:24:54+09:00 | Astra 4 (Languages), Astra 2 (Engine), Astra 5 (CLI), Astra 6 (QA), Astra 1 (Lead) | TEST AND DECISION
+Two independent build invocations reproduced the same frozen guest (+932 bytes), with the five existing typed imports unchanged. The stock linked entry and the frozen ordinary imports both produced the exact temperature report at default fuel. Neighboring source, host path, and private data files did not become importable. Preserve only the reproducible source proof; prefer the stock linked entry when normal imports are unnecessary and make no general package or provider claim.
