@@ -112,3 +112,9 @@ Pin the canonical pack inventory separately from the adapter-source inventory. A
 
 2026-12-16T12:18:43+09:00 | Astra 6 (QA), Astra 2 (Engine), Astra 1 (Lead) | TEST AND DECISION
 The exact two older Linux Slim archives ran both samples delivered by the pack with an empty PATH and an explicit absolute guest path. The unset, invalid-path, incorrect-ABI and unsupported-language checks failed as intended. Even identical external bytes remain an independent preparation path, not embedded reuse or native Python. Deliver the pack as an optional asset only.
+
+2026-12-16T12:42:59+09:00 | Astra 2 (Engine), Astra 3 (Isolation) | OBJECTION
+A fresh Store does not make a deterministic guest error transient. The registered pathname is not a pinned artifact, and a general I/O failure can occur before or after guest execution. Letting a later file appearance or a lost completion trigger automatic replay would require an identity, stage and side-effect contract we do not currently have.
+
+2026-12-16T12:42:59+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST AND DECISION
+With a trusted local fixture temporarily missing, all three normal starts failed before execution, released all reservations and did not run after the same verified bytes were restored. One explicit foreground restart succeeded in each home. Document the manual recovery and policy gap; do not add an entry-wait or auto-retry flag on this evidence.

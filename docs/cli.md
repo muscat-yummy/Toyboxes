@@ -24,7 +24,7 @@ arbitrary manifests as guest data.
 | `create FILE.toybox` | Save a validated settings snapshot and absolute entry path. Does not copy or compile the guest. |
 | `start NAME [NAME...]` | Admit all listed guests as one batch and run them in the foreground. |
 | `stop NAME` | Request cancellation at a scheduler boundary. No effect if registered but inactive. |
-| `restart NAME` | Request stop if active, wait up to five seconds for release, then start fresh in the foreground. |
+| `restart NAME` | Request stop if active, poll for release, then attempt a [fresh foreground run](foreground-recovery.md). The polling deadline is five seconds; no automatic retry. |
 | `list` | Show names, state, reservations and stored fuel totals. No environment values. |
 | `stats` | Show capacity and active reservations. These are not OS measurements. |
 | `logs NAME` | Print the last available managed log after completion, failure or stop. No live tail. |
