@@ -130,3 +130,9 @@ The local example returned exact summaries in four cases, including 4,096 bytes 
 
 2026-12-16T13:27:18+09:00 | Astra 1 (Lead), Astra 5 (CLI), Astra 6 (QA) | CONDITION AND LOCAL TEST
 The hosted CLI archives and the SDK unit checks did not exercise the whole new report command. Add one native test to the existing OS matrix, not another product feature. The exact Linux executable wrote the shipped summary in a Unicode path with spaces. A second call with different valid input refused to replace the original and left no extra state. Windows and macOS require the exact upcoming hosted step; local Linux success is not evidence about them.
+
+2026-12-16T14:21:55+09:00 | Astra 6 (QA), Astra 1 (Lead) | OBJECTION AND DECISION
+The hosted static ZIP, the two Alpine-tested ZIPs and the local review transport have different hashes despite the same version label. Keep an explicit artifact index instead of carrying an Alpine claim across packages. All jobs in the native offline report CI run succeeded.
+
+2026-12-16T14:21:55+09:00 | Astra 5 (CLI), Astra 3 (Isolation), Astra 1 (Lead) | TEST AND DECISION
+In three controlled homes the exact two static binaries shared a catalog without moving its state: duplicate starts were refused, selective stops left one peer active, and the opposite binary recovered and restarted the interrupted test child. Preserve the exact binary scope. Document that configured limits in list are not live reservations and that multiple status commands are distinct snapshots.

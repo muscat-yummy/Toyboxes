@@ -25,9 +25,9 @@ arbitrary manifests as guest data.
 | `start NAME [NAME...]` | Admit all listed guests as one batch and run them in the foreground. |
 | `stop NAME` | Request cancellation at a scheduler boundary. No effect if registered but inactive. |
 | `restart NAME` | Request stop if active, poll for release, then attempt a [fresh foreground run](foreground-recovery.md). The polling deadline is five seconds; no automatic retry. |
-| `list` | Show names, state, reservations and stored fuel totals. No environment values. |
+| `list` | Show names, state, configured limits and the current attempt's stored fuel. No environment values. Use `stats` for active reservations. |
 | `stats` | Show capacity and active reservations. These are not OS measurements. |
-| `logs NAME` | Print the last available managed log after completion, failure or stop. No live tail. |
+| `logs NAME` | Print the stored log for a succeeded, failed or stopped registration; it may be empty. Other states return no log. No live tail. |
 | `remove NAME` | Delete the inactive registration and its log. Leaves source files and pool intact. |
 | `run FILE [--memory SIZE] [--storage SIZE] [--cpu SHARE] [--fuel N]` | Execute once. Explicit flags override validated manifest values or direct-run defaults. |
 | `--help`, `--version` | Print the command summary or package version. |
@@ -66,8 +66,11 @@ registration and create it again. Save any wanted logs first.
 
 States: `created`, `running`, `stopping`, `succeeded`, `failed`, `stopped`,
 `interrupted`. A later catalog operation can recover an interrupted owner
-when its OS lease is free. Re-check `list` after a stop request. Status
-and logs are snapshots, not progress streams.
+when its OS lease is free. Read commands can persist that recovery. Each
+`list`, `logs` or `stats` call is a separate snapshot, not a progress
+stream or one combined transaction. A job may move directly from
+observed `running` to `stopped` between calls. Re-check `list` after a
+stop request.
 
 ## Manifest
 

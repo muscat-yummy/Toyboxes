@@ -10,11 +10,16 @@ Altare or any other constrained hosting service.
 | What you want to do | What to use |
 | --- | --- |
 | Run the standard alpha on x86-64 GNU Linux, Apple Silicon macOS or x86-64 Windows | Use the matching [portable ZIP](install.md). The default ZIP embeds PocketPy; `-slim` does not. |
-| Run Wasm without the GNU/Linux shared-library loader | Use the [static x86-64 Linux Slim ZIP](static-linux.md). The executable is static; the runtime does not install anything. It does not include Python. |
+| Run Wasm without the GNU/Linux shared-library loader | Use the [static x86-64 Linux Slim ZIP](static-linux.md). The executable is static; the runtime does not install anything. It does not embed Python; the verified [optional Pack 1](python-pack.md) is separate. |
 | Embed a pool in a Rust application | Use the [Rust SDK](sdk.md). A separate optional feature can accept one dedicated connection per explicitly connected Wasm job. |
 | Run ordinary native applications, pip packages, or an existing `discord.py` bot unchanged | Do not use this alpha for that workload. See [language limits](languages.md) and [compatibility gates](python-acceptance.md). |
 
-Builds from the verified static/portable CI checkpoint are grouped by
+For later branch artifacts, use the [exact artifact and test-scope index](review-provenance.md).
+Its native SDK report workflow and CLI package jobs test different entry
+points. The index also distinguishes the hosted static inner ZIP from the
+ones actually run in Alpine userspace.
+
+Builds from the earlier static/portable CI checkpoint are grouped by
 target: [GNU Linux x64](https://github.com/muscat-yummy/Toyboxes/actions/runs/49696172120/artifacts/16953161920),
 [Windows x64](https://github.com/muscat-yummy/Toyboxes/actions/runs/49696172120/artifacts/16951744289),
 [Apple Silicon macOS](https://github.com/muscat-yummy/Toyboxes/actions/runs/49696172120/artifacts/16951833892)
