@@ -270,7 +270,7 @@ or interpolate them into a shell.
 | `E_EXISTS` | Already initialized or registered. Inspect `list` before changing anything. |
 | `E_BUSY` | Active job, conflicting request or lock timeout. Check `list` and `stats`. |
 | `E_STATE` | Invalid catalog or internal state. Preserve the home for diagnosis; do not edit it in place. |
-| `E_POOL` | Requested reservations exceed available capacity. Check all three dimensions. |
+| `E_POOL` | The requested logical reservations cannot be admitted. When known, the message identifies the [configured ceiling](docs/pool-diagnostics.md): one blocking dimension or the active-job limit. |
 | `E_MEMORY` | Guest allocation or host buffer failed. Check memory headroom and linear-memory cap. |
 | `E_PYTHON_RUNTIME` | Missing or unusable guest runtime. See [Python options](docs/languages.md). |
 | `E_SOURCE` | Python input must be UTF-8 without NUL. |

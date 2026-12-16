@@ -85,3 +85,21 @@ Across 21 pairs per case, dense eight-job median child CPU fell from 15.223 to 5
 
 2026-12-16T11:58:57+09:00 | Astra 4 (Languages), Astra 6 (QA) | TEST AND DECISION
 Both binaries released three short Wasm/Python jobs while a finite slow peer retained its lease. Selective stop passed 21 separate pairs; state and reservations matched, while cancellation fuel was not forced to match. Paired observation p95 increased 5.64 ms, within the local gate. Keep the candidate for native CI and independent integration review; do not call it faster stopping or a latency guarantee.
+
+2026-12-16T12:06:21+09:00 | Astra 1 (Lead), Astra 2 (Engine) | PROPOSAL
+Compare different foreground-owner layouts against the same eight known Python jobs, capacity, executable and shared pool. Separate Wasmi preparation per process, process startup and catalog scheduling are intertwined; do not attribute the resulting memory difference solely to compilation.
+
+2026-12-16T12:06:21+09:00 | Astra 3 (Isolation), Astra 5 (CLI) | CONDITION
+A sum of each process's individual maximum RSS is not concurrent memory. Sample proportional set size (PSS) only from owned live processes, fully joined to one all-running catalog snapshot, and describe the largest observed non-atomic sum, not a provider peak, an exact simultaneous peak or a newly enforced ceiling.
+
+2026-12-16T12:06:21+09:00 | Astra 6 (QA) | TEST
+Separate memory-bound and CPU-bound shared pools admitted the legal number of independent starts in 26 fresh cases. Excess jobs failed with E_POOL and duplicate live ones with E_BUSY. A selected stop or the interruption of a test owner released only its named lease; a live peer stayed charged and a replacement could start.
+
+2026-12-16T12:06:21+09:00 | Astra 5 (CLI), Astra 1 (Lead) | TEST AND DECISION
+On 16 repeats per topology, the median trial maximum sampled PSS sum went from 14,015 KiB with one owner to about 25,531 KiB with eight. Median wall time was roughly 289 versus 298 ms. Prefer one owner for similar short Python jobs when minimizing memory, but use independent owners when process lifecycle isolation is more important. No general module cache or provider claim follows from this result.
+
+2026-12-16T12:07:49+09:00 | Astra 3 (Isolation), Astra 2 (Engine) | CONDITION
+The same generic E_POOL came back from three different ordinary configuration failures. Name only the configured logical ceiling: the item that first crosses a combined sum can be another row. Do not call that row's request the new owner's, report a prefix as live usage, or add claims about host memory or physical CPU.
+
+2026-12-16T12:07:49+09:00 | Astra 1 (Lead) | TEST AND DECISION
+Both exact CLI builds refused each request and left the pool unmodified. The candidate identified memory (7340032 bytes), storage (0 bytes), and CPU (1 millicore) while preserving E_POOL and the JSON shape. Keep the pressure evidence separately reproducible; this diagnostics patch grants nothing and changes no limit.

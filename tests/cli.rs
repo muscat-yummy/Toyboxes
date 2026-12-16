@@ -82,6 +82,66 @@ fn published_guest_matches_source_and_runs_without_init() {
 }
 
 #[test]
+fn pool_refusal_reports_the_configured_logical_limit_without_changing_json() {
+    for (dimension, pool, request, ceiling) in [
+        (
+            "memory",
+            ("7MiB", "0B", "0.5core"),
+            ("8MiB", "0B", "0.001core", "none"),
+            "7340032 bytes",
+        ),
+        (
+            "storage",
+            ("16MiB", "0B", "0.5core"),
+            ("8MiB", "32KiB", "0.001core", "private"),
+            "0 bytes",
+        ),
+        (
+            "cpu",
+            ("16MiB", "0B", "0.001core"),
+            ("8MiB", "0B", "0.002core", "none"),
+            "1 millicore",
+        ),
+    ] {
+        let p = Project::new();
+        let (pool_memory, pool_storage, pool_cpu) = pool;
+        p.json(
+            &[
+                "init",
+                "--memory",
+                pool_memory,
+                "--storage",
+                pool_storage,
+                "--cpu",
+                pool_cpu,
+            ],
+            true,
+        );
+        let (memory, storage, cpu, filesystem) = request;
+        fs::write(
+            p.0.join("app/pressure.toybox"),
+            format!(
+                "entry = 'hello.wasm'\nmemory = '{memory}'\nstorage = '{storage}'\n\
+                 cpu = '{cpu}'\nfilesystem = '{filesystem}'\n"
+            ),
+        )
+        .unwrap();
+        let reply = p.json(&["create", "app/pressure.toybox"], false);
+        assert_eq!(reply.as_object().unwrap().len(), 2, "{reply}");
+        assert_eq!(reply["error"].as_object().unwrap().len(), 2, "{reply}");
+        assert_eq!(reply["error"]["code"], "E_POOL");
+        let message = reply["error"]["message"].as_str().unwrap();
+        assert!(message.to_ascii_lowercase().contains(dimension), "{reply}");
+        assert!(message.contains(ceiling), "{reply}");
+        assert_eq!(p.json(&["list"], true)["data"], serde_json::json!([]));
+        assert_eq!(
+            p.json(&["stats"], true)["data"]["used"],
+            serde_json::json!({"cpu":0,"memory":0,"storage":0})
+        );
+    }
+}
+
+#[test]
 fn managed_lifecycle_persists_between_invocations() {
     let p = Project::new();
     let init = p.json(&["init", "--memory", "256MiB", "--cpu", "0.5core"], true);

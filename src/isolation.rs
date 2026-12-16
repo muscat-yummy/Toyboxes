@@ -40,10 +40,11 @@ pub struct Lease {
     state: Arc<Mutex<State>>,
 }
 
-fn out_of_pool() -> Error {
+#[cold]
+fn pool_ceiling(dimension: &str, ceiling: u64, unit: &str) -> Error {
     Error::new(
         "E_POOL",
-        "requested resources exceed available pool capacity",
+        format!("configured logical pool {dimension} ceiling exceeded ({ceiling} {unit})"),
     )
 }
 
@@ -92,33 +93,44 @@ impl Pool {
             return Err(Error::new("E_BUSY", "sandbox already has a reservation"));
         }
         if state.active.len() == MAX_RUNNING {
-            return Err(out_of_pool());
+            return Err(Error::new(
+                "E_POOL",
+                format!("logical pool active-job limit reached ({MAX_RUNNING} jobs)"),
+            ));
         }
+        // Diagnostic order: memory, storage, then CPU. Treat sum overflow as
+        // exceeding that configured dimension and publish nothing on failure.
         let next = Limits {
             memory: state
                 .used
                 .memory
                 .checked_add(limits.memory)
-                .ok_or_else(out_of_pool)?,
+                .filter(|&used| used <= self.capacity.memory)
+                .ok_or_else(|| pool_ceiling("memory", self.capacity.memory, "bytes"))?,
             storage: state
                 .used
                 .storage
                 .checked_add(limits.storage)
-                .ok_or_else(out_of_pool)?,
+                .filter(|&used| used <= self.capacity.storage)
+                .ok_or_else(|| pool_ceiling("storage", self.capacity.storage, "bytes"))?,
             cpu: state
                 .used
                 .cpu
                 .checked_add(limits.cpu)
-                .ok_or_else(out_of_pool)?,
+                .filter(|&used| used <= self.capacity.cpu)
+                .ok_or_else(|| {
+                    let unit = if self.capacity.cpu == 1 {
+                        "millicore"
+                    } else {
+                        "millicores"
+                    };
+                    pool_ceiling("CPU", u64::from(self.capacity.cpu), unit)
+                })?,
         };
-        if next.memory > self.capacity.memory
-            || next.storage > self.capacity.storage
-            || next.cpu > self.capacity.cpu
-        {
-            return Err(out_of_pool());
-        }
         let id = state.next_id;
-        let next_id = id.checked_add(1).ok_or_else(out_of_pool)?;
+        let next_id = id
+            .checked_add(1)
+            .ok_or_else(|| Error::new("E_POOL", "logical pool reservation unavailable"))?;
         let name = copy_string(name)?;
         state
             .active
@@ -379,8 +391,28 @@ mod tests {
     fn reserve_checks_each_dimension_without_partial_accounting() {
         let pool = Pool::new(budget(100, 10, 1000)).unwrap();
         let a = pool.reserve("one", budget(60, 3, 600)).unwrap();
-        for b in [budget(41, 0, 10), budget(1, 8, 10), budget(1, 0, 401)] {
-            assert_eq!(pool.reserve("two", b).err().unwrap().code, "E_POOL");
+        for (b, message) in [
+            (
+                budget(41, 0, 10),
+                "configured logical pool memory ceiling exceeded (100 bytes)",
+            ),
+            (
+                budget(1, 8, 10),
+                "configured logical pool storage ceiling exceeded (10 bytes)",
+            ),
+            (
+                budget(1, 0, 401),
+                "configured logical pool CPU ceiling exceeded (1000 millicores)",
+            ),
+            (
+                budget(41, 8, 401),
+                "configured logical pool memory ceiling exceeded (100 bytes)",
+            ),
+        ] {
+            assert_eq!(
+                pool.reserve("two", b).err().unwrap(),
+                Error::new("E_POOL", message)
+            );
             assert_eq!(pool.used(), budget(60, 3, 600));
         }
         assert_eq!(
@@ -399,21 +431,58 @@ mod tests {
     fn reserve_overflow_is_not_admitted() {
         let pool = Pool::new(budget(u64::MAX, u64::MAX, 1000)).unwrap();
         let _a = pool.reserve("first", budget(1, 1, 1)).unwrap();
+        for (b, dimension) in [
+            (budget(u64::MAX, 0, 1), "memory"),
+            (budget(1, u64::MAX, 1), "storage"),
+        ] {
+            let error = pool.reserve("second", b).err().unwrap();
+            assert_eq!(
+                error,
+                Error::new(
+                    "E_POOL",
+                    format!(
+                        "configured logical pool {dimension} ceiling exceeded ({} bytes)",
+                        u64::MAX
+                    ),
+                )
+            );
+            assert_eq!(pool.used(), budget(1, 1, 1));
+        }
+    }
+
+    #[test]
+    fn active_job_ceiling_is_distinct_from_resource_dimensions() {
+        let pool = Pool::new(budget(100, 0, 100)).unwrap();
+        let mut leases = Vec::new();
+        for i in 0..64 {
+            leases.push(pool.reserve(&format!("box_{i}"), budget(1, 0, 1)).unwrap());
+        }
         assert_eq!(
-            pool.reserve("second", budget(u64::MAX, 0, 1))
-                .err()
-                .unwrap()
-                .code,
-            "E_POOL"
+            pool.reserve("extra", budget(1, 0, 1)).err().unwrap(),
+            Error::new("E_POOL", "logical pool active-job limit reached (64 jobs)")
         );
         assert_eq!(
-            pool.reserve("third", budget(1, u64::MAX, 1))
-                .err()
-                .unwrap()
-                .code,
-            "E_POOL"
+            pool.reserve("box_0", budget(1, 0, 1)).err().unwrap().code,
+            "E_BUSY"
         );
-        assert_eq!(pool.used(), budget(1, 1, 1));
+        assert_eq!(pool.used(), budget(64, 0, 64));
+        drop(leases.pop());
+        let extra = pool.reserve("extra", budget(1, 0, 1)).unwrap();
+        assert_eq!(pool.used(), budget(64, 0, 64));
+        drop(extra);
+        drop(leases);
+        assert_eq!(pool.used(), ZERO);
+    }
+
+    #[test]
+    fn exhausted_reservation_ids_do_not_claim_resource_pressure() {
+        let pool = Pool::new(budget(100, 0, 100)).unwrap();
+        pool.state.lock().unwrap().next_id = u64::MAX;
+        assert_eq!(
+            pool.reserve("job", budget(1, 0, 1)).err().unwrap(),
+            Error::new("E_POOL", "logical pool reservation unavailable")
+        );
+        assert_eq!(pool.used(), ZERO);
     }
 
     #[test]
