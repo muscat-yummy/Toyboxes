@@ -13,3 +13,4 @@ toolchain-notices/*.txt text eol=lf
 
 # Preserve intentional whitespace in the unapplied Wasm measurement patch.
 /research/wasm-phases/probe.patch text eol=lf whitespace=-blank-at-eol
+/research/wasm-compile-split/split-probe.patch text eol=lf whitespace=-blank-at-eol

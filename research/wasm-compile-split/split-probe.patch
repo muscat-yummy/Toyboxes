@@ -1,0 +1,213 @@
+diff --git a/src/engine.rs b/src/engine.rs
+index 83aa4f4..3296be8 100644
+--- a/src/engine.rs
++++ b/src/engine.rs
+@@ -290,7 +290,7 @@ struct PreparedModule {
+ impl PreparedModule {
+     fn compile(wasm: &[u8], profile: GuestProfile) -> Result<Self> {
+         #[cfg(test)]
+-        let phase = crate::wasm_phase::span(crate::wasm_phase::Phase::Compile);
++        let engine_create = crate::wasm_phase::span(crate::wasm_phase::Phase::EngineCreate);
+         let mut config = Config::default();
+         config
+             .compilation_mode(CompilationMode::Eager)
+@@ -306,11 +306,14 @@ impl PreparedModule {
+             .set_max_recursion_depth(512)
+             .set_max_cached_stacks(0);
+         let engine = Engine::new(&config);
+-        let module = Module::new(&engine, wasm).map_err(|err| {
+-            Error::new("E_MODULE", format!("invalid or unsupported module: {err}"))
+-        })?;
+         #[cfg(test)]
+-        drop(phase);
++        drop(engine_create);
++        let module = {
++            #[cfg(test)]
++            let _phase = crate::wasm_phase::span(crate::wasm_phase::Phase::ModuleNew);
++            Module::new(&engine, wasm)
++        }
++        .map_err(|err| Error::new("E_MODULE", format!("invalid or unsupported module: {err}")))?;
+         let uses_host = check_module(&module, profile)?;
+         Ok(Self {
+             module,
+diff --git a/src/wasm_phase.rs b/src/wasm_phase.rs
+index 51e7095..73dfd21 100644
+--- a/src/wasm_phase.rs
++++ b/src/wasm_phase.rs
+@@ -18,7 +18,12 @@ pub(crate) struct Ledger {
+     pub(crate) entry_read: Counter,
+     pub(crate) entry_bytes: u64,
+     pub(crate) preflight: Counter,
++    // Compatibility aggregate, derived from the two disjoint timers.
+     pub(crate) compile: Counter,
++    pub(crate) engine_create: Counter,
++    pub(crate) module_new: Counter,
++    // First eight Module::new calls, in preparation order, not report order.
++    pub(crate) module_new_by_ordinal_ns: [u64; 8],
+     pub(crate) instantiate: Counter,
+     pub(crate) schedule: Counter,
+     pub(crate) turn: Counter,
+@@ -36,7 +41,8 @@ pub(crate) enum Phase {
+     Preparation,
+     EntryRead,
+     Preflight,
+-    Compile,
++    EngineCreate,
++    ModuleNew,
+     Instantiate,
+     Schedule,
+     Turn,
+@@ -73,12 +79,21 @@ pub(crate) fn record(phase: Phase, elapsed: Duration) {
+     LEDGER.with(|slot| {
+         let mut slot = slot.borrow_mut();
+         if let Some(ledger) = slot.as_mut() {
++            let spent = ns(elapsed);
+             let cell = match phase {
+                 Phase::Admission => &mut ledger.admission,
+                 Phase::Preparation => &mut ledger.preparation,
+                 Phase::EntryRead => &mut ledger.entry_read,
+                 Phase::Preflight => &mut ledger.preflight,
+-                Phase::Compile => &mut ledger.compile,
++                Phase::EngineCreate => &mut ledger.engine_create,
++                Phase::ModuleNew => {
++                    if let Ok(index) = usize::try_from(ledger.module_new.calls)
++                        && let Some(ordinal) = ledger.module_new_by_ordinal_ns.get_mut(index)
++                    {
++                        *ordinal = spent;
++                    }
++                    &mut ledger.module_new
++                }
+                 Phase::Instantiate => &mut ledger.instantiate,
+                 Phase::Schedule => &mut ledger.schedule,
+                 Phase::Turn => &mut ledger.turn,
+@@ -86,7 +101,7 @@ pub(crate) fn record(phase: Phase, elapsed: Duration) {
+                 Phase::Sleep => &mut ledger.sleep,
+             };
+             cell.calls += 1;
+-            cell.ns += ns(elapsed);
++            cell.ns += spent;
+         }
+     });
+ }
+@@ -133,6 +148,11 @@ pub(crate) fn measure<T>(enabled: bool, f: impl FnOnce() -> T) -> (T, Ledger) {
+     let mut ledger = LEDGER.with(|slot| slot.borrow_mut().take().unwrap_or_default());
+     ledger.elapsed_ns = elapsed_ns;
+     if enabled {
++        assert_eq!(ledger.engine_create.calls, ledger.module_new.calls);
++        ledger.compile = Counter {
++            calls: ledger.module_new.calls,
++            ns: ledger.engine_create.ns + ledger.module_new.ns,
++        };
+         // Only subtract non-overlapping children of the same measured parent.
+         // Don't disguise timing/accounting inconsistencies as zero residuals.
+         ledger.preparation_residual_ns = ledger
+diff --git a/src/managed/wasm_phase_test.rs b/src/managed/wasm_phase_test.rs
+index 07d0273..4515b55 100644
+--- a/src/managed/wasm_phase_test.rs
++++ b/src/managed/wasm_phase_test.rs
+@@ -3,7 +3,7 @@ use super::Managed;
+ use crate::wasm_phase::{Counter, Ledger, measure};
+ use crate::{DEFAULT_FUEL, Limits, Report, Runtime, Spec};
+ use serde::Serialize;
+-use std::collections::BTreeMap;
++use std::collections::{BTreeMap, BTreeSet};
+ use std::fs::{self, File};
+ use std::path::{Path, PathBuf};
+ 
+@@ -133,10 +133,12 @@ fn plan(case: &str) -> Vec<Job> {
+ 
+ fn verify_ledger(ledger: &Ledger, jobs: &[Job], enabled: bool) {
+     let first: [&Counter; 3] = [&ledger.admission, &ledger.preparation, &ledger.schedule];
+-    let per_job: [&Counter; 4] = [
++    let per_job: [&Counter; 6] = [
+         &ledger.entry_read,
+         &ledger.preflight,
+         &ledger.compile,
++        &ledger.engine_create,
++        &ledger.module_new,
+         &ledger.instantiate,
+     ];
+     assert!(ledger.elapsed_ns > 0, "no enclosing clock measurement");
+@@ -158,6 +160,7 @@ fn verify_ledger(ledger: &Ledger, jobs: &[Job], enabled: bool) {
+             ),
+             (0, 0, 0, 0, 0)
+         );
++        assert_eq!(ledger.module_new_by_ordinal_ns, [0; 8]);
+         return;
+     }
+     let count = jobs.len() as u64;
+@@ -167,6 +170,14 @@ fn verify_ledger(ledger: &Ledger, jobs: &[Job], enabled: bool) {
+     for counter in per_job {
+         assert_eq!(counter.calls, count);
+     }
++    // Compile is a compatibility total, not a third independently timed phase.
++    assert_eq!(
++        ledger.compile.ns,
++        ledger.engine_create.ns + ledger.module_new.ns
++    );
++    let (observed_modules, unused_slots) = ledger.module_new_by_ordinal_ns.split_at(jobs.len());
++    assert_eq!(observed_modules.iter().sum::<u64>(), ledger.module_new.ns);
++    assert!(unused_slots.iter().all(|&ns| ns == 0));
+     let entry_bytes: u64 = jobs.iter().map(|job| job.entry_bytes).sum();
+     assert_eq!(ledger.entry_bytes, entry_bytes);
+     assert_eq!(ledger.completion_rows, count);
+@@ -290,6 +301,21 @@ fn wasm_phase_sample() {
+     let enabled = probe == "on";
+     let scratch = Scratch::new();
+     let jobs = plan(&case);
++    // Each kind points to one trusted driver-pinned immutable module. Their
++    // known unequal lengths discriminate the two contents without File I/O.
++    let distinct_modules = jobs
++        .iter()
++        .map(|job| job.spec.entry.as_path())
++        .collect::<BTreeSet<_>>()
++        .len();
++    assert_eq!(
++        distinct_modules,
++        jobs.iter()
++            .map(|job| job.entry_bytes)
++            .collect::<BTreeSet<_>>()
++            .len()
++    );
++    assert_eq!(distinct_modules, if case == "mixed8" { 2 } else { 1 });
+     let capacity = jobs.iter().fold(ZERO, |cap, job| Limits {
+         memory: cap.memory + job.spec.limits.memory,
+         storage: cap.storage + job.spec.limits.storage,
+@@ -298,6 +324,29 @@ fn wasm_phase_sample() {
+     let manager = Managed::new(scratch.0.join("pool"));
+     manager.init(capacity).expect("init isolated pool");
+     let names: Vec<_> = jobs.iter().map(|job| job.spec.name.clone()).collect();
++    let module_order: &[&str] = match case.as_str() {
++        "receipt1" => &["receipt-0"],
++        "station1" => &["station-0"],
++        "mixed8" => &[
++            "receipt-0",
++            "station-0",
++            "receipt-1",
++            "station-1",
++            "receipt-2",
++            "station-2",
++            "receipt-3",
++            "station-3",
++        ],
++        _ => unreachable!(),
++    };
++    // admit preserves this Vec order, and machines traverses it synchronously
++    // before scheduling. This is not the completed report order.
++    assert!(
++        names
++            .iter()
++            .map(String::as_str)
++            .eq(module_order.iter().copied())
++    );
+     for job in &jobs {
+         manager
+             .create(job.spec.clone())
+@@ -312,6 +361,7 @@ fn wasm_phase_sample() {
+         "case": case,
+         "probe": probe,
+         "jobs": jobs.len(),
++        "distinct_modules": distinct_modules,
+         "first": first,
+         "repeated": repeated,
+     });

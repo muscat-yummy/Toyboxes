@@ -148,3 +148,9 @@ Use two genuinely finite raw-Wasm workloads, not an idle loop or padded module: 
 
 2026-12-16T18:28:32+09:00 | Astra 5 (CLI), Astra 6 (QA), Astra 1 (Lead) | TEST AND DECISION
 Across 252 starts, all expected fuel, values and leases matched. The combined engine-and-module interval was 6.527 ms and 24.51% of the repeated mixed eight-job run, clearing both gates in 19 of 21. Reads and shape checks were much smaller. The separate stock CLI control has no such attribution. Before proposing any implementation change, split engine setup from module work. Keep the probe unapplied and all limits unchanged.
+
+2026-12-16T19:22:08+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 6 (QA), Astra 1 (Lead) | CONDITION AND TEST
+Measure Config and Engine creation separately from Module::new. Count only later exact-byte visits for a reuse hypothesis, and leave first visits and all per-guest checks visible. Independent QA checked the new timer sums, disabled counters, original outcomes and fuel, durable reports and released locks before timing.
+
+2026-12-16T19:22:08+09:00 | Astra 5 (CLI), Astra 1 (Lead) | TEST AND DECISION
+All 252 starts passed. In the repeated mixed batch, eight Engine/config windows took 0.043 ms median; all Module windows took 5.976 ms, but the six identical-byte repeat windows took 4.477 ms and 17.647% of their own foreground. Only two of 21 repetitions cleared both floors, not the required 15. No candidate or additional timing runs; retain the split as an unapplied research record.
