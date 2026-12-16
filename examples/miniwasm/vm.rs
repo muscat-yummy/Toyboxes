@@ -158,6 +158,15 @@ impl<'p> Vm<'p> {
             Op::Drop => {
                 self.pop()?;
             }
+            Op::Select => {
+                let condition = self.i32()?;
+                let if_zero = self.pop()?;
+                let if_nonzero = self.pop()?;
+                if ty(if_zero) != ty(if_nonzero) {
+                    return Err(Trap::Internal);
+                }
+                self.push(if condition == 0 { if_zero } else { if_nonzero })?;
+            }
             Op::Unary(int, op) => {
                 let result = match int {
                     IntType::I32 => unary32(op, self.i32()?),

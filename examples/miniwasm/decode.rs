@@ -241,6 +241,7 @@ fn leaf(operator: Operator<'_>, locals: usize) -> Result<Op> {
         LocalSet { local_index } => Op::LocalSet(local(local_index, locals)?),
         LocalTee { local_index } => Op::LocalTee(local(local_index, locals)?),
         Drop => Op::Drop,
+        Select => Op::Select,
         Return => Op::Return,
         I32WrapI64 => Op::I32WrapI64,
         I64ExtendI32S => Op::I64ExtendI32S,

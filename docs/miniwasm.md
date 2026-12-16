@@ -17,11 +17,11 @@ boundary. A separate reference executable uses pinned Wasmi 2.0.6.
   nested control labels.
 - The prototype accepts integer constants, locals, listed scalar
   arithmetic, bitwise and comparison operations, integer width
-  conversions, and empty-signature block, loop and if structures with
-  explicit-label branches. See `examples/miniwasm/ir.rs` for the exact
-  instruction list. A return may end the outer function. Branches to an
-  implicit function label, block results/parameters and calls are not
-  supported.
+  conversions, untyped integer `select`, and empty-signature block,
+  loop and if structures with explicit-label branches. See
+  `examples/miniwasm/ir.rs` for the exact instruction list. A return may
+  end the outer function. Annotated `select`, branches to an implicit
+  function label, block results/parameters and calls are not supported.
 - No memory, imports, tables, mutable module globals, data segments,
   start function, host communication, JIT or native guest instructions.
   Unknown sections and unsupported operations are rejected, including
@@ -45,6 +45,37 @@ scheduling/pool or deployment semantics are inherited by this
 experiment. It cannot run even the small PocketPy distribution. Do not
 make it a generic executor for arbitrary untrusted workloads from this
 evidence.
+
+## Example: select a sensor reading
+
+The [calibration fixture](../examples/miniwasm-fixtures/select-calibrate.wat)
+adds a signed offset with i32 wrapping, uses the fallback when the sensor
+is not healthy, then clamps the signed result to −400…850 tenths of a
+degree Celsius. `select` uses two already evaluated values of the same
+integer width. An i32 condition of zero chooses the second value; any
+other i32 value chooses the first.
+
+From the repository root, use a new output path for the assembler:
+
+```sh
+cargo +1.100.1 run --locked --example assemble -- examples/miniwasm-fixtures/select-calibrate.wat select-calibrate.wasm
+cargo +1.100.1 run --locked --example miniwasm -- select-calibrate.wasm --fuel 21 --runs 1 -- 240 15 100 1
+```
+
+| Arguments: raw, offset, fallback, healthy | i32 result |
+| --- | ---: |
+| `240 15 100 1` | 255 |
+| `240 15 900 0` | 850 |
+| `-390 -20 100 -1` | −400 |
+
+Each case takes 21 MiniWasm instruction units, including the final Halt.
+On Linux x86-64 with Rust 1.100.1, the actual runner and the Wasmi
+reference returned all three values above for the same 78-byte module
+(SHA-256 `4d63fd08f3f220bf091648b9b483baa9b088a60401b77f8cea6793c43e7696d2`).
+With a 20-unit MiniWasm allowance, the first case reported fuel
+exhaustion instead of a return. Exact sliced tests also cover i64
+values inside nested labels and normal eager operand evaluation.
+Reference fuel uses a different unit; this is conformance only.
 
 ## Comparison and adoption gate
 

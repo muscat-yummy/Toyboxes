@@ -70,6 +70,7 @@ pub(super) enum Op {
     LocalSet(u8),
     LocalTee(u8),
     Drop,
+    Select,
     Unary(IntType, UnaryOp),
     Binary(IntType, BinaryOp),
     Compare(IntType, CompareOp),

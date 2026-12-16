@@ -584,3 +584,89 @@ fn exact_grant_boundary_yields_before_charging_the_final_halt() {
     assert_eq!(terminal(vm.advance(1)), (1, Some(i32_result(11))));
     assert_eq!(terminal(vm.advance(100)), (0, Some(i32_result(11))));
 }
+
+#[test]
+fn untyped_i32_select_calibrates_and_clamps_with_exact_fuel() {
+    let bytes = wat::parse_str(include_str!("../miniwasm-fixtures/select-calibrate.wat"))
+        .expect("assemble reviewed calibration fixture");
+    let program = decode(&bytes).expect("decode calibration fixture");
+    let cases = [
+        ([240, 15, 100, 1], 255),
+        ([240, 15, 900, 0], 850),
+        ([-390, -20, 100, -1], -400),
+    ];
+    for (args, value) in cases {
+        let args = args.map(Value::I32);
+        let expected = i32_result(value);
+        assert_eq!(reference(&bytes, &args), expected);
+        for grant in [1, 7, LIMIT] {
+            assert_eq!(run_with_grants(&program, &args, grant), (21, expected));
+        }
+    }
+}
+
+#[test]
+fn untyped_i64_select_keeps_outer_value_and_charges_one_step() {
+    // The surrounding value predates both live block floors. Selecting and
+    // storing a local leaves that surrounding value untouched.
+    let fixture = r#"(module (func (export "run") (param i32) (result i64) (local i64)
+        i64.const 23
+        block
+            block
+                i64.const -9223372036854775808
+                i64.const 9223372036854775807
+                local.get 0
+                select
+                local.set 1
+            end
+        end
+        local.get 1
+        i64.xor))"#;
+    let bytes = wat::parse_str(fixture).unwrap();
+    let program = decode(&bytes).unwrap();
+    for (condition, bits) in [(0, i64::MAX), (1, i64::MIN), (-1, i64::MIN)] {
+        let args = [Value::I32(condition)];
+        let expected = i64_result(bits ^ 23);
+        assert_eq!(reference(&bytes, &args), expected);
+        for grant in [1, 7, LIMIT] {
+            assert_eq!(run_with_grants(&program, &args, grant), (13, expected));
+        }
+        let mut vm = Vm::new(&program, &args).unwrap();
+        assert_eq!(terminal(vm.advance(6)), (6, None)); // Stops before select.
+        assert_eq!(terminal(vm.advance(0)), (0, None));
+        assert_eq!(terminal(vm.advance(1)), (1, None)); // Select alone.
+        assert_eq!(terminal(vm.advance(5)), (5, None)); // Stops before Halt.
+        assert_eq!(terminal(vm.advance(1)), (1, Some(expected)));
+        assert_eq!(terminal(vm.advance(13)), (0, Some(expected)));
+    }
+}
+
+#[test]
+fn select_does_not_skip_eager_operands_or_expand_the_typed_profile() {
+    // The second candidate's ordinary divide-by-zero is evaluated even when
+    // the later condition would have selected the first one.
+    let eager = module(
+        "i32",
+        "i32.const 7 i32.const 9 i32.const 0 i32.div_s i32.const 1 select",
+    );
+    let program = decode(&eager).unwrap();
+    assert_eq!(reference(&eager, &[]), Outcome::DivideByZero);
+    for grant in [1, 7, LIMIT] {
+        assert_eq!(
+            run_with_grants(&program, &[], grant),
+            (4, Outcome::DivideByZero)
+        );
+    }
+    let typed = module(
+        "i32",
+        "i32.const 7 i32.const 9 i32.const 1 select (result i32)",
+    );
+    assert_eq!(reference(&typed, &[]), i32_result(7));
+    assert!(matches!(decode(&typed), Err(DecodeError::Unsupported)));
+    let floating = module(
+        "i32",
+        "f32.const 1 f32.const 2 i32.const 0 select drop i32.const 3",
+    );
+    assert_eq!(reference(&floating, &[]), i32_result(3));
+    assert!(matches!(decode(&floating), Err(DecodeError::Unsupported)));
+}

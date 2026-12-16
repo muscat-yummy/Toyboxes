@@ -79,3 +79,9 @@ Use one checked two-slot view only above the live label floor, keeping operand o
 
 2026-12-16T15:27:04+09:00 | Astra 5 (CLI), Astra 1 (Lead) | TEST AND DECISION
 All 168 matched same-input children agreed on values, traps and fuel, but paired rolling execute time rose 5.70% and process CPU 5.74%. The footprint gates passed; both performance gates failed. Keep the executable as before and preserve the optimization only as an unapplied patch and its measurements. The earlier drop control was a profiling tool, not the speed of the candidate.
+
+2026-12-16T20:21:00+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 1 (Lead) | CONDITION AND DECISION
+Support only core untyped integer select in the audited fixture runner. Use the existing checked stack operations and unchanged validator and fuel advance. The condition is i32, zero chooses the second operand and a nonzero value chooses the first. Both values have already been evaluated. Keep annotated select, floats, host APIs and the larger Wasm profile out of scope.
+
+2026-12-16T20:21:00+09:00 | Astra 6 (QA), Astra 3 (Isolation), Astra 1 (Lead) | TEST
+Sixteen MiniWasm tests passed, including the exact sliced i32 and nested i64 results, eager operand trap and unsupported-profile checks against Wasmi. The assembled offline calibration fixture returned 255, 850 and −400 through both actual runner commands. MiniWasm returned with 21 units and exhausted a 20-unit grant. This is a distinct research feature; no benchmark, dependency, permission or product-runtime change.
