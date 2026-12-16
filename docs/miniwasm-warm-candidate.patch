@@ -1,0 +1,223 @@
+diff --git a/examples/miniwasm/conformance.rs b/examples/miniwasm/conformance.rs
+index 23f311e..fa9149f 100644
+--- a/examples/miniwasm/conformance.rs
++++ b/examples/miniwasm/conformance.rs
+@@ -584,3 +584,147 @@ fn exact_grant_boundary_yields_before_charging_the_final_halt() {
+     assert_eq!(terminal(vm.advance(1)), (1, Some(i32_result(11))));
+     assert_eq!(terminal(vm.advance(100)), (0, Some(i32_result(11))));
+ }
++
++#[test]
++fn binary_step_preserves_nested_operand_floors_across_grants() {
++    // The live operands 20 and 3 are above two unrelated i64 sentinels,
++    // one below each label floor. Taken br_if drops the inner result
++    // and fence; the other path uses the result through a fresh local.
++    let bytes = wat::parse_str(
++        r#"(module (func (export "run") (param i32 i64) (result i64) (local i64)
++            local.get 1
++            block
++              i64.const 900
++              block
++                i64.const 20
++                i64.const 3
++                i64.sub
++                local.get 0
++                br_if 1
++                local.set 2
++              end
++              drop
++            end
++            local.get 2
++            i64.sub))"#,
++    )
++    .unwrap();
++    let program = decode(&bytes).unwrap();
++    let taken_args = [Value::I32(1), Value::I64(67)];
++    let falling_args = [Value::I32(0), Value::I64(-67)];
++    let taken_result = i64_result(67);
++    let falling_result = i64_result(-84);
++    assert_eq!(reference(&bytes, &taken_args), taken_result);
++    assert_eq!(reference(&bytes, &falling_args), falling_result);
++    let mut taken = Vm::new(&program, &taken_args).unwrap();
++    let mut falling = Vm::new(&program, &falling_args).unwrap();
++    for vm in [&mut taken, &mut falling] {
++        assert_eq!(terminal(vm.advance(6)), (6, None)); // two operands live
++        assert_eq!(terminal(vm.advance(0)), (0, None));
++        assert_eq!(terminal(vm.advance(1)), (1, None)); // only sub
++    }
++    assert_eq!(terminal(falling.advance(6)), (6, None)); // normal end, local=17
++    assert_eq!(terminal(taken.advance(2)), (2, None)); // branch across both labels
++    assert_eq!(terminal(taken.advance(2)), (2, None)); // zero local, sub
++    assert_eq!(terminal(taken.advance(1)), (1, Some(taken_result)));
++    assert_eq!(terminal(falling.advance(3)), (3, Some(falling_result)));
++    assert_eq!(terminal(taken.advance(7)), (0, Some(taken_result)));
++    assert_eq!(terminal(falling.advance(0)), (0, Some(falling_result)));
++    assert_eq!(
++        (12, taken_result),
++        run_with_grants(&program, &taken_args, LIMIT)
++    );
++    assert_eq!(
++        (16, falling_result),
++        run_with_grants(&program, &falling_args, LIMIT)
++    );
++}
++
++fn two_operand_module(width: &str, operator: &str) -> Vec<u8> {
++    wat::parse_str(format!(
++        "(module (func (export \"run\") (param {width} {width}) (result {width}) \
++         local.get 0 local.get 1 {width}.{operator}))"
++    ))
++    .unwrap()
++}
++
++#[test]
++fn reversed_operands_and_masked_shifts_keep_order_and_width() {
++    for (width, value, max_div, count, signbit) in [
++        (
++            "i32",
++            (|n| Value::I32(i32::try_from(n).unwrap())) as fn(i64) -> Value,
++            858_993_455,
++            33,
++            i64::from(i32::MIN),
++        ),
++        ("i64", Value::I64, 3_689_348_814_741_910_319, 65, i64::MIN),
++    ] {
++        for (op, left, right, forward, reverse) in [
++            ("sub", -17, 5, -22, 22),
++            ("div_s", -17, 5, -3, 0),
++            ("div_u", -17, 5, max_div, 0),
++            ("rem_s", -17, 5, -2, 5),
++            ("rem_u", -17, 5, 4, 5),
++            ("shl", 1, count, 2, 2 * count),
++            ("rotr", 1, count, signbit, signbit + count / 2),
++        ] {
++            let label = format!("{width}.{op}");
++            let bytes = two_operand_module(width, op);
++            parity(
++                &label,
++                &bytes,
++                &[value(left), value(right)],
++                Outcome::Return(value(forward)),
++            );
++            parity(
++                &label,
++                &bytes,
++                &[value(right), value(left)],
++                Outcome::Return(value(reverse)),
++            );
++        }
++    }
++}
++
++#[test]
++fn next_binary_trap_waits_for_fuel_and_is_sticky_only_in_its_vm() {
++    for (width, value) in [
++        (
++            "i32",
++            (|n| Value::I32(i32::try_from(n).unwrap())) as fn(i64) -> Value,
++        ),
++        ("i64", Value::I64),
++    ] {
++        let bytes = two_operand_module(width, "div_s");
++        let program = decode(&bytes).unwrap();
++        let failing_args = [value(9), value(0)];
++        let healthy_args = [value(-17), value(5)];
++        let healthy_result = Outcome::Return(value(-3));
++        assert_eq!(reference(&bytes, &failing_args), Outcome::DivideByZero);
++        assert_eq!(reference(&bytes, &healthy_args), healthy_result);
++        let mut failing = Vm::new(&program, &failing_args).unwrap();
++        let mut healthy = Vm::new(&program, &healthy_args).unwrap();
++        assert_eq!(terminal(failing.advance(2)), (2, None)); // div_s is next
++        assert_eq!(terminal(failing.advance(0)), (0, None));
++        assert_eq!(terminal(healthy.advance(3)), (3, None)); // result but no halt
++        assert_eq!(
++            terminal(failing.advance(1)),
++            (1, Some(Outcome::DivideByZero))
++        );
++        assert_eq!(
++            terminal(failing.advance(7)),
++            (0, Some(Outcome::DivideByZero))
++        );
++        assert_eq!(terminal(healthy.advance(1)), (1, Some(healthy_result)));
++        assert_eq!(
++            terminal(failing.advance(0)),
++            (0, Some(Outcome::DivideByZero))
++        );
++        assert_eq!(terminal(healthy.advance(7)), (0, Some(healthy_result)));
++        assert_eq!(
++            run_with_grants(&program, &healthy_args, LIMIT),
++            (4, healthy_result)
++        );
++    }
++}
+diff --git a/examples/miniwasm/vm.rs b/examples/miniwasm/vm.rs
+index 7e41255..faa0d07 100644
+--- a/examples/miniwasm/vm.rs
++++ b/examples/miniwasm/vm.rs
+@@ -165,19 +165,7 @@ impl<'p> Vm<'p> {
+                 };
+                 self.push(result)?;
+             }
+-            Op::Binary(int, op) => {
+-                let result = match int {
+-                    IntType::I32 => {
+-                        let right = self.i32()?;
+-                        binary32(op, self.i32()?, right)?
+-                    }
+-                    IntType::I64 => {
+-                        let right = self.i64()?;
+-                        binary64(op, self.i64()?, right)?
+-                    }
+-                };
+-                self.push(result)?;
+-            }
++            Op::Binary(int, op) => self.binary_step(int, op)?,
+             Op::Compare(int, op) => {
+                 let result = match int {
+                     IntType::I32 => {
+@@ -254,6 +242,45 @@ impl<'p> Vm<'p> {
+         Ok(None)
+     }
+ 
++    fn binary_step(&mut self, int: IntType, op: BinaryOp) -> Result<(), Trap> {
++        let floor = self.active().map_or(0, |label| label.floor);
++        let Some(base) = self.height.checked_sub(2).filter(|&base| base >= floor) else {
++            return self.binary_checked(int, op);
++        };
++        let Some([left, right]) = self.stack.get_mut(base..self.height) else {
++            return self.binary_checked(int, op);
++        };
++        let result = match (int, *left, *right) {
++            (IntType::I32, Value::I32(left), Value::I32(right)) => binary32(op, left, right),
++            (IntType::I64, Value::I64(left), Value::I64(right)) => binary64(op, left, right),
++            _ => return self.binary_checked(int, op),
++        };
++
++        // A numeric trap consumes both operands, just like the two-pop
++        // path. Success reuses the checked left operand slot.
++        self.height = base;
++        *left = result?;
++        self.height = base + 1;
++        Ok(())
++    }
++
++    #[cold]
++    fn binary_checked(&mut self, int: IntType, op: BinaryOp) -> Result<(), Trap> {
++        // Keep the original fault ordering if checked IR invariants fail:
++        // pop the right operand, then the left, and honor the label floor.
++        let result = match int {
++            IntType::I32 => {
++                let right = self.i32()?;
++                binary32(op, self.i32()?, right)?
++            }
++            IntType::I64 => {
++                let right = self.i64()?;
++                binary64(op, self.i64()?, right)?
++            }
++        };
++        self.push(result)
++    }
++
+     fn local_index(&self, index: u8) -> Result<usize, Trap> {
+         let index = usize::from(index);
+         (index < self.program.locals.len())

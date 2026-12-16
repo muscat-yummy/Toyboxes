@@ -1,0 +1,97 @@
+diff --git a/examples/miniwasm/main.rs b/examples/miniwasm/main.rs
+index a33f390..c7a4461 100644
+--- a/examples/miniwasm/main.rs
++++ b/examples/miniwasm/main.rs
+@@ -71,6 +71,7 @@ fn run(opts: Opts) -> Result<Report, Failure> {
+             let execution = Instant::now();
+             let status = black_box(&mut vm).advance(black_box(opts.fuel));
+             let execute_ns = execution.elapsed().as_nanos();
++            vm.emit_profile();
+             let (used, outcome) = match status {
+                 Slice::Returned { used, value } => {
+                     let output = match value {
+diff --git a/examples/miniwasm/vm.rs b/examples/miniwasm/vm.rs
+index 7e41255..f6c5cae 100644
+--- a/examples/miniwasm/vm.rs
++++ b/examples/miniwasm/vm.rs
+@@ -59,6 +59,41 @@ const EMPTY_LABEL: Label = Label {
+     end: 0,
+ };
+ 
++const PROFILE_CLASSES: &[&str] = &[
++    "transfer",
++    "control",
++    "unary",
++    "binary_i32",
++    "binary_i64",
++    "compare_i32",
++    "compare_i64",
++    "conversion",
++    "nop",
++];
++
++fn profile_class(op: Op) -> usize {
++    match op {
++        Op::Const(_) | Op::LocalGet(_) | Op::LocalSet(_) | Op::LocalTee(_) | Op::Drop => 0,
++        Op::Block { .. }
++        | Op::Loop { .. }
++        | Op::If { .. }
++        | Op::Else { .. }
++        | Op::End
++        | Op::Br(_)
++        | Op::BrIf(_)
++        | Op::Return
++        | Op::Halt
++        | Op::Unreachable => 1,
++        Op::Unary(..) => 2,
++        Op::Binary(IntType::I32, _) => 3,
++        Op::Binary(IntType::I64, _) => 4,
++        Op::Compare(IntType::I32, _) => 5,
++        Op::Compare(IntType::I64, _) => 6,
++        Op::I32WrapI64 | Op::I64ExtendI32S | Op::I64ExtendI32U => 7,
++        Op::Nop => 8,
++    }
++}
++
+ pub(super) struct Vm<'p> {
+     program: &'p Program,
+     pc: usize,
+@@ -68,6 +103,7 @@ pub(super) struct Vm<'p> {
+     labels: [Label; MAX_LABELS],
+     depth: usize,
+     terminal: Option<Terminal>,
++    profile: [u64; PROFILE_CLASSES.len()],
+ }
+ 
+ impl<'p> Vm<'p> {
+@@ -105,6 +141,7 @@ impl<'p> Vm<'p> {
+             labels: [EMPTY_LABEL; MAX_LABELS],
+             depth: 0,
+             terminal: None,
++            profile: [0; PROFILE_CLASSES.len()],
+         })
+     }
+ 
+@@ -119,6 +156,8 @@ impl<'p> Vm<'p> {
+             };
+             // Reserve before touching the program counter or VM state.
+             used += 1;
++            let counter = &mut self.profile[profile_class(op)];
++            *counter = counter.saturating_add(1);
+             self.pc += 1;
+             match self.step(op) {
+                 Ok(None) => {}
+@@ -129,6 +168,13 @@ impl<'p> Vm<'p> {
+         Slice::Yielded { used }
+     }
+ 
++    /// For this disposable count-only build, never use elapsed times.
++    pub(super) fn emit_profile(&self) {
++        for (name, count) in PROFILE_CLASSES.iter().zip(self.profile) {
++            eprintln!("op_count {name} {count}");
++        }
++    }
++
+     fn finish(&mut self, terminal: Terminal, used: u64) -> Slice {
+         self.terminal = Some(terminal);
+         terminal.report(used)

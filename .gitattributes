@@ -7,3 +7,7 @@ runtimes/python/licenses/*.txt text eol=lf
 
 # Preserve digests of upstream static CRT notices.
 toolchain-notices/*.txt text eol=lf
+
+# Preserve the exact count-only patch bytes and its blank context lines.
+/docs/miniwasm-warm-count.patch text eol=lf whitespace=-blank-at-eol
+/docs/miniwasm-warm-candidate.patch text eol=lf whitespace=-blank-at-eol

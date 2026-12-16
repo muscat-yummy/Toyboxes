@@ -170,3 +170,7 @@ Further specialization would first need a real tightly constrained
 arithmetic use case and a new throughput result. For the general
 runtime, pursue measured Wasmi preparation and lifecycle bottlenecks
 rather than expanding this prototype's guest authority.
+
+A separate [warm execution study](miniwasm-warm.md) profiled the
+post-MSRV MiniWasm and rejected a checked Binary stack optimization
+after same-input regression measurements. No executor change followed.

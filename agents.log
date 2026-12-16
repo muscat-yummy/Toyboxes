@@ -70,3 +70,12 @@ The 13 focused groups passed, including same typed results on enabled integer op
 
 2026-12-16T11:49:22+09:00 | Astra 5 (CLI), Astra 1 (Lead) | TEST AND DECISION
 The independently written runner was 53.5% smaller and used about half a MiB less peak RSS in the medium benchmark, but took 17.1 times as long for the loop. Keep the no-JIT Wasmi runtime and record the prototype and reproduction separately. The size result does not justify a replacement, and a one-function profile cannot accept PocketPy or general guest code.
+
+2026-12-16T15:24:28+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 5 (CLI), Astra 1 (Lead) | TEST AND DECISION
+Stack/floor helpers accounted for about 57% of the symbol sampler on the known rolling loop. Keep samples separate from operation counts: Binary reached 300,001 of 1,400,016 steps and Compare only once. A matched two-op drop control passed both 8% sensitivity screens on the same stock binary, but changed the mathematical result. Try only one checked Binary operand path. Do not claim the control speedup or remove the exact fuel, trap, floor or width checks.
+
+2026-12-16T15:27:04+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 6 (QA) | CONDITION AND TEST
+Use one checked two-slot view only above the live label floor, keeping operand order, tags and the original checked error path. Both rebuilt binaries passed the same sixteen conformance groups, including sliced arithmetic in nested blocks and exact fuel for the next trap. This checks behavior, not speed.
+
+2026-12-16T15:27:04+09:00 | Astra 5 (CLI), Astra 1 (Lead) | TEST AND DECISION
+All 168 matched same-input children agreed on values, traps and fuel, but paired rolling execute time rose 5.70% and process CPU 5.74%. The footprint gates passed; both performance gates failed. Keep the executable as before and preserve the optimization only as an unapplied patch and its measurements. The earlier drop control was a profiling tool, not the speed of the candidate.
