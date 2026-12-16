@@ -1,6 +1,6 @@
 """Validate and run a trusted local ToyBoxes build ZIP. Python 3.11+, stdlib only."""
 import argparse
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 import json
 import os
 from pathlib import Path
@@ -297,7 +297,70 @@ def smoke_stop(command, exe, examples, cwd, env, preexec):
     need(command("list") == [], "stop smoke left a registration behind")
 
 
-def smoke(root, metadata, exe, scratch, expects_python, as_mib=None, exercise_stop=False):
+def smoke_load_retry(command, examples, cwd, hello):
+    """An ordinary missing second input releases the batch; restore and retry once."""
+    with (examples / "hello.wasm").open("rb") as source:
+        greeting = source.read(108)
+    need(len(greeting) == 107
+         and sha256(greeting).hexdigest() == "a62bd9bea6a738f741876f9ef579574e5d63cdcc82ae638a84e4b494e9e0eba5",
+         "preparation retry requires the exact reviewed greeting fixture")
+    directory = cwd / "load retry"
+    directory.mkdir()
+    names = ("retry-first", "retry-second")
+    for name in names:
+        (directory / f"{name}.wasm").write_bytes(greeting)
+        manifest = directory / f"{name}.toybox"
+        manifest.write_text(
+            f'name = "{name}"\nentry = "{name}.wasm"\nruntime = "wasm"\n'
+            'memory = "8MiB"\nstorage = "32KiB"\ncpu = "0.125core"\nfuel = 100000\n'
+            'filesystem = "none"\nnetwork = "deny"\nrestart = "never"\n',
+            encoding="ascii", newline="\n",
+        )
+        command("create", manifest)
+
+    def check_records(state, fuel, error, log):
+        rows = command("list")
+        need(len(rows) == 2 and {row["name"] for row in rows} == set(names),
+             "preparation retry lost or duplicated a registration")
+        for row in rows:
+            stored_error = row["error"]
+            error_matches = (stored_error is None if error is None
+                             else isinstance(stored_error, dict) and stored_error.get("code") == error)
+            need(row["limits"] == {"cpu": 125, "memory": 8 << 20, "storage": 32 << 10}
+                 and row["state"] == state and type(row["fuel_used"]) is int
+                 and row["fuel_used"] == fuel and error_matches,
+                 f"unexpected persisted preparation retry state for {row['name']}")
+            need(command("logs", row["name"]) == log,
+                 f"unexpected persisted preparation retry log for {row['name']}")
+
+    idle = command("stats")
+    need(idle["running"] == 0 and idle["used"] == {"cpu": 0, "memory": 0, "storage": 0},
+         "preparation retry needs a clean idle pool")
+    second = directory / f"{names[1]}.wasm"
+    held = second.with_suffix(".held")
+    second.replace(held)
+    command("start", *names, error="E_IO", expect_no_reports=True)
+    check_records("failed", 0, "E_IO", "")
+    need(command("stats") == idle, "preparation failure left reservations or changed pool capacity")
+
+    need(not second.exists() and held.read_bytes() == greeting, "staged greeting bytes changed")
+    held.replace(second)
+    need(second.read_bytes() == greeting, "restored greeting bytes differ")
+    reports = command("start", *names)
+    expected = {
+        name: {"name": name, "fuel_used": 70, "logs": hello, "error": None} for name in names
+    }
+    need(len(reports) == 2 and {row["name"]: row for row in reports} == expected,
+         "explicit preparation retry did not return two exact greetings")
+    check_records("succeeded", 70, None, hello)
+    need(command("stats") == idle, "successful retry left reservations or changed pool capacity")
+    for name in names:
+        command("remove", name)
+    need(command("list") == [], "preparation retry smoke left a registration behind")
+
+
+def smoke(root, metadata, exe, scratch, expects_python, as_mib=None, exercise_stop=False,
+          exercise_load_retry=False):
     system, arches, _ = TARGETS[metadata["target"]]
     need(system == platform.system() and platform.machine().lower() in arches,
          f"not on a native test host for {metadata['target']}")
@@ -325,7 +388,7 @@ def smoke(root, metadata, exe, scratch, expects_python, as_mib=None, exercise_st
 
     preexec = linux_child_limit(as_mib)
 
-    def command(*args, error=None):
+    def command(*args, error=None, expect_no_reports=False):
         result = subprocess.run(
             [str(exe), *map(str, args), "--json"], cwd=cwd, env=env,
             capture_output=True, timeout=20, preexec_fn=preexec,
@@ -340,6 +403,9 @@ def smoke(root, metadata, exe, scratch, expects_python, as_mib=None, exercise_st
         need(result.returncode != 0 and envelope.get("ok") is False
              and envelope.get("error", {}).get("code") == error,
              f"{args[0]} must fail with {error}: {envelope!r}")
+        if expect_no_reports:
+            need(result.returncode == 1 and "data" not in envelope,
+                 f"{args[0]} must exit 1 without any guest reports")
         return None
 
     hello = "Hello, ToyBoxes!\n"
@@ -374,6 +440,8 @@ def smoke(root, metadata, exe, scratch, expects_python, as_mib=None, exercise_st
     if exercise_stop:
         need(metadata["target"] == MUSL_TARGET, "--exercise-stop is for static Linux archives only")
         smoke_stop(command, exe, examples, cwd, env, preexec)
+    if exercise_load_retry:
+        smoke_load_retry(command, examples, cwd, hello)
 
 
 def main():
@@ -383,6 +451,8 @@ def main():
     parser.add_argument("--linux-as-mib", type=int, help="apply Linux RLIMIT_AS to each CLI child")
     parser.add_argument("--exercise-stop", action="store_true",
                         help="check selective stop and lease release on static Linux")
+    parser.add_argument("--exercise-load-retry", action="store_true",
+                        help="check batch preparation failure and one explicit retry after restoring its input")
     args = parser.parse_args()
     expects_python = args.python_runtime == "embedded"
     variant = "default" if expects_python else "slim"
@@ -396,12 +466,16 @@ def main():
             target = metadata["target"]
             linux = target in (MUSL_TARGET, "x86_64-unknown-linux-gnu")
             libs = linux_dependencies(exe, static=(target == MUSL_TARGET)) if linux else None
-            smoke(root, metadata, exe, scratch, expects_python, args.linux_as_mib, args.exercise_stop)
-        print(json.dumps({
+            smoke(root, metadata, exe, scratch, expects_python, args.linux_as_mib, args.exercise_stop,
+                  exercise_load_retry=args.exercise_load_retry)
+        result = {
             "package": package.name, "sha256": digest, "target": target,
             "variant": variant, "linux_needed": libs, "native_smoke": "passed",
             "address_space_limit_mib": args.linux_as_mib, "selective_stop_checked": args.exercise_stop,
-        }))
+        }
+        if args.exercise_load_retry:
+            result["preparation_retry_checked"] = True
+        print(json.dumps(result))
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError, TypeError,
             zipfile.BadZipFile, struct.error) as exc:
         sys.exit(f"Package verification failed: {exc}")

@@ -136,3 +136,9 @@ A preparation error used a separate settlement path: it committed failed rows, t
 
 2026-12-16T14:23:02+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
 A missing second fixture produced no guest output and zero fuel. On successful settlement, both failed rows were committed and their execution locks were available while the original Batch was retained. A separate local commit I/O error left the active rows and locks unchanged until owner drop; ordinary recovery then reclaimed them. The existing callback test checks it observes committed state while the guard is still held.
+
+2026-12-16T17:21:23+09:00 | Astra 6 (QA), Astra 1 (Lead) | CONDITION AND DECISION
+The exact Windows and macOS build logs already show the internal managed failure/lease and direct retry tests. That is not an extracted release CLI result. Add only the missing ordinary package path: fail a two-job start with a temporarily missing trusted fixture, confirm persisted failed rows and no reservation, restore its exact bytes, then make one explicit successful start in the same home with no delay or automatic retry. Do not infer race frequency, power-loss or provider behavior.
+
+2026-12-16T17:24:11+09:00 | Astra 3 (Isolation), Astra 5 (CLI), Astra 1 (Lead) | TEST
+Both exact parent GNU archives passed the new extracted CLI gate locally, including unchanged per-job limits, failed rows with no log or fuel, and one explicit start with two exact greetings and zero reservations. The selected normal sequential check does not detect the narrow old lock ordering on demand. Keep Linux local evidence separate from the pending macOS and Windows archive runs.

@@ -117,7 +117,8 @@ jobs:
             fi
             python scripts/package.py --binary "$binary" --target "$TARGET" \
               --variant "$variant" --output-dir "dist/$variant" --rust-notices "$rust_notices"
-            python scripts/smoke-package.py dist/"$variant"/*.zip --python-runtime "$runtime"
+            python scripts/smoke-package.py dist/"$variant"/*.zip \
+              --python-runtime "$runtime" --exercise-load-retry
           done
       - name: Upload verified CI archives
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

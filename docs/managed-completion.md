@@ -112,3 +112,49 @@ for the completion benchmark was not the stop-timing setup.
 Recommendation: keep this candidate for hosted CI and integration
 review. No change to a published release or to the repository's main
 branch follows from these local measurements.
+
+## Native package check for explicit retry
+
+The existing Rust tests cover the commit/lease ordering inside the
+managed API, including holds during injected commit I/O failure. The
+portable archive job adds an end-to-end check of the extracted CLI on
+GNU Linux x86-64, Windows x86-64 and macOS arm64. It runs only known
+bundled greeting bytes in a fresh private pool. Each release variant
+registers two input copies with nonzero memory, CPU and storage
+reservations but no guest file capability. It moves the second copy
+aside and checks that a normal failed batch returns `E_IO` without a
+guest report. Both rows must be failed with zero fuel and empty
+logs; no reservation may remain. It restores the same file bytes and
+issues one explicit `start` against the same catalog without sleeping,
+resetting the pool or making further attempts. Both returns must match the original greeting and 70
+fuel, and all reserved resources must again be zero.
+
+Existing unit tests drive the exact commit-vs-lock ordering; the
+archive check verifies the operator-visible result across native CLI
+processes, not that the earlier brief ordering window can be observed
+on demand. It covers the runner's local filesystem, not a physical
+device, network storage, power-loss durability or a provider.
+There is no automatic retry. Restore only a known trusted artifact
+before explicitly trying again.
+
+For a trusted matching archive and its sidecar:
+
+```sh
+python3 scripts/smoke-package.py /path/to/ToyBoxes.zip \
+  --python-runtime none --exercise-load-retry
+```
+
+Use `--python-runtime embedded` for a default archive. The local smoke
+is opt-in and the existing static/Alpine acceptance is unchanged. The
+package job records `preparation_retry_checked: true` only after the
+end-to-end retry and cleanup checks succeed.
+
+
+The new check passed locally on Linux against the default and Slim GNU
+ZIPs from the exact [parent build artifact](https://github.com/muscat-yummy/ToyBoxes/actions/runs/49726211761/artifacts/16967030191),
+source `3b908fc98ea89892757e260042bae592150069f5`. The verified inner
+ZIPs are `01a917b2af3c185e6a94311b4c53e444601f502a54af112b67dbd3a34d13716c`
+(default) and `f126b9513f82f3cc0957b0b744925e0958898fdb873d7ec3321a571aaee5aa43`
+(Slim). Each process ran unprivileged with empty PATH and a 128 MiB
+Linux address-space limit. This local execution is distinct from the
+macOS and Windows package jobs and gives no result for those jobs.
