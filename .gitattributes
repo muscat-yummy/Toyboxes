@@ -10,3 +10,6 @@ runtimes/python/licenses/*.txt text eol=lf
 
 # Preserve digests of upstream static CRT notices.
 toolchain-notices/*.txt text eol=lf
+
+# A context-only blank line in the reproducible Git patch has one space.
+/research/embedded-preflight/probe.patch whitespace=-blank-at-eol

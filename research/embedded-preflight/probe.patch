@@ -1,0 +1,384 @@
+diff --git a/src/engine.rs b/src/engine.rs
+index 8d232bb..9cf865d 100644
+--- a/src/engine.rs
++++ b/src/engine.rs
+@@ -433,6 +433,11 @@ impl Machine {
+         if wasm.len() > isolation::module_cap(spec) || source.len() > isolation::source_cap(spec) {
+             return Err(Error::new("E_SIZE", "guest input exceeds its size limit"));
+         }
++        #[cfg(all(test, feature = "embedded-python"))]
++        return crate::managed::preflight_probe::measure_scan(|| {
++            preflight::check(wasm, spec, profile)
++        });
++        #[cfg(not(all(test, feature = "embedded-python")))]
+         preflight::check(wasm, spec, profile)
+     }
+ 
+diff --git a/src/managed/mod.rs b/src/managed/mod.rs
+index 17a6109..651356a 100644
+--- a/src/managed/mod.rs
++++ b/src/managed/mod.rs
+@@ -1,5 +1,7 @@
+ //! Local foreground jobs. Per-job leases outlive short catalog transactions.
+ mod catalog;
++#[cfg(all(test, feature = "embedded-python"))]
++pub(crate) mod preflight_probe;
+ use super::*;
+ use crate::session::machines;
+ use catalog::{Catalog, MAX_LOG, State, busy, discard, write_atomic};
+@@ -183,7 +185,12 @@ impl Managed {
+     }
+ 
+     fn execute(&self, mut batch: Batch) -> Result<Vec<Report>> {
+-        let jobs = match machines(&batch.specs) {
++        #[cfg(all(test, feature = "embedded-python"))]
++        let preparing_since = preflight_probe::start_phase();
++        let prepared = machines(&batch.specs);
++        #[cfg(all(test, feature = "embedded-python"))]
++        preflight_probe::preparation_finished(preparing_since);
++        let jobs = match prepared {
+             Ok(jobs) => jobs,
+             Err(error) => {
+                 // No guest ran. Release all rows, not just the one whose load failed.
+@@ -211,6 +218,8 @@ impl Managed {
+             .collect();
+         let mut failure = None;
+         let mut signal_error = None;
++        #[cfg(all(test, feature = "embedded-python"))]
++        let scheduling_since = preflight_probe::start_phase();
+         let reports = engine::schedule_managed(
+             jobs,
+             |name, _| {
+@@ -234,6 +243,8 @@ impl Managed {
+                 }
+             },
+         );
++        #[cfg(all(test, feature = "embedded-python"))]
++        preflight_probe::scheduling_finished(scheduling_since);
+         if let Some(error) = failure.or(signal_error) {
+             return Err(error);
+         }
+diff --git a/src/managed/preflight_probe.rs b/src/managed/preflight_probe.rs
+new file mode 100644
+index 0000000..b360322
+--- /dev/null
++++ b/src/managed/preflight_probe.rs
+@@ -0,0 +1,318 @@
++//! Measurement-only hooks and fixtures, never compiled into the library or CLI.
++
++use super::Managed;
++use crate::{Limits, config};
++use std::cell::RefCell;
++use std::fs;
++use std::hint::black_box;
++use std::path::PathBuf;
++use std::sync::atomic::{AtomicUsize, Ordering};
++use std::time::Instant;
++
++const SCANS: usize = 8;
++const EXPECTED_FUEL: u64 = 15_615_749;
++const EXPECTED_LOGS: &str = "Above 30 : [33, 37]\n";
++const SOURCE: &[u8] = include_bytes!("../../examples/python/main.py");
++const LIMITS: Limits = Limits {
++    memory: 10 << 20,
++    storage: 32 << 10,
++    cpu: 250,
++};
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum Probe {
++    On,
++    Off,
++}
++
++struct Sample {
++    probe: Probe,
++    scans: [u64; SCANS],
++    count: usize,
++    prepare: Option<u64>,
++    schedule: Option<u64>,
++}
++
++thread_local! {
++    static CURRENT: RefCell<Option<Sample>> = const { RefCell::new(None) };
++}
++
++fn arm(probe: Probe) {
++    CURRENT.with(|current| {
++        assert!(
++            current
++                .replace(Some(Sample {
++                    probe,
++                    scans: [0; SCANS],
++                    count: 0,
++                    prepare: None,
++                    schedule: None,
++                }))
++                .is_none()
++        );
++    });
++}
++
++fn take() -> Sample {
++    CURRENT.with(|current| current.borrow_mut().take().unwrap())
++}
++
++fn nanos(since: Instant) -> u64 {
++    since.elapsed().as_nanos().try_into().unwrap()
++}
++
++pub(crate) fn measure_scan<T>(f: impl FnOnce() -> T) -> T {
++    if !CURRENT.with(|current| {
++        current
++            .borrow()
++            .as_ref()
++            .is_some_and(|sample| sample.probe == Probe::On)
++    }) {
++        return f();
++    }
++    let started = Instant::now();
++    let result = f();
++    let elapsed = nanos(started);
++    CURRENT.with(|current| {
++        let mut current = current.borrow_mut();
++        let sample = current.as_mut().unwrap();
++        assert!(sample.count < SCANS, "profile has more than eight scans");
++        sample.scans[sample.count] = elapsed;
++        sample.count += 1;
++    });
++    result
++}
++
++pub(crate) fn start_phase() -> Option<Instant> {
++    CURRENT.with(|current| current.borrow().is_some().then(Instant::now))
++}
++
++pub(crate) fn preparation_finished(since: Option<Instant>) {
++    if let Some(since) = since {
++        let elapsed = nanos(since);
++        CURRENT.with(|current| {
++            assert!(
++                current
++                    .borrow_mut()
++                    .as_mut()
++                    .unwrap()
++                    .prepare
++                    .replace(elapsed)
++                    .is_none()
++            );
++        });
++    }
++}
++
++pub(crate) fn scheduling_finished(since: Option<Instant>) {
++    if let Some(since) = since {
++        let elapsed = nanos(since);
++        CURRENT.with(|current| {
++            assert!(
++                current
++                    .borrow_mut()
++                    .as_mut()
++                    .unwrap()
++                    .schedule
++                    .replace(elapsed)
++                    .is_none()
++            );
++        });
++    }
++}
++
++fn calibrate(probe: Probe) -> (u64, Sample) {
++    arm(probe);
++    let started = Instant::now();
++    for index in 0..SCANS {
++        black_box(measure_scan(|| black_box(index)));
++    }
++    let elapsed = nanos(started);
++    (elapsed, take())
++}
++
++struct Lab {
++    root: PathBuf,
++    managed: Managed,
++}
++
++impl Lab {
++    fn new(jobs: usize) -> Self {
++        static NEXT: AtomicUsize = AtomicUsize::new(0);
++        let tmp: PathBuf = std::path::absolute(std::env::temp_dir()).unwrap();
++        let mut builder = fs::DirBuilder::new();
++        #[cfg(unix)]
++        {
++            use std::os::unix::fs::DirBuilderExt;
++            builder.mode(0o700);
++        }
++        for _ in 0..16 {
++            let seq = NEXT.fetch_add(1, Ordering::Relaxed);
++            let root = tmp.join(format!("toyboxes-preflight-{}-{seq}", std::process::id()));
++            match builder.create(&root) {
++                Ok(()) => {
++                    let managed = Managed::new(root.join("pool"));
++                    let lab = Self { root, managed };
++                    lab.managed
++                        .init(Limits {
++                            memory: LIMITS.memory * jobs as u64,
++                            storage: LIMITS.storage * jobs as u64,
++                            cpu: LIMITS.cpu * jobs as u32,
++                        })
++                        .unwrap();
++                    return lab;
++                }
++                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
++                Err(error) => panic!("cannot create protected measurement directory: {error}"),
++            }
++        }
++        panic!("no fresh measurement directory");
++    }
++
++    fn register(&self, jobs: usize, missing_last: bool) -> Vec<String> {
++        fs::write(self.root.join("main.py"), SOURCE).unwrap();
++        if missing_last {
++            fs::write(self.root.join("last.py"), SOURCE).unwrap();
++        }
++        let names = (0..jobs).map(|n| format!("batch_{n}")).collect::<Vec<_>>();
++        for (n, name) in names.iter().enumerate() {
++            let entry = if missing_last && n + 1 == jobs {
++                "last.py"
++            } else {
++                "main.py"
++            };
++            let manifest = self.root.join(format!("{name}.toybox"));
++            fs::write(
++                &manifest,
++                format!(
++                    "name = \"{name}\"\nentry = \"{entry}\"\nruntime = \"python\"\n\
++                    memory = \"10MiB\"\nstorage = \"32KiB\"\ncpu = \"0.250core\"\n\
++                    fuel = 100000000\nfilesystem = \"private\"\nnetwork = \"deny\"\n"
++                ),
++            )
++            .unwrap();
++            let spec = config::load(&manifest).unwrap();
++            assert_eq!(spec.limits, LIMITS);
++            assert_eq!(spec.fuel, crate::DEFAULT_FUEL);
++            self.managed.create(spec).unwrap();
++        }
++        if missing_last {
++            fs::remove_file(self.root.join("last.py")).unwrap();
++        }
++        names
++    }
++
++    fn assert_released(&self) {
++        let stats = self.managed.stats().unwrap();
++        assert_eq!(stats.running, 0);
++        assert_eq!(
++            stats.used,
++            Limits {
++                memory: 0,
++                storage: 0,
++                cpu: 0
++            }
++        );
++    }
++}
++
++impl Drop for Lab {
++    fn drop(&mut self) {
++        let _ = fs::remove_dir_all(&self.root);
++    }
++}
++
++fn require_embedded_guest() {
++    assert!(
++        std::env::var_os("TOYBOXES_PYTHON").is_none(),
++        "explicit runtime overrides are outside the measurement"
++    );
++}
++
++#[test]
++#[ignore = "release-mode measurement only; run one case per isolated test process"]
++fn embedded_preflight_sample() {
++    require_embedded_guest();
++    let jobs = std::env::var("TOYBOXES_STUDY_JOBS")
++        .unwrap()
++        .parse::<usize>()
++        .unwrap();
++    assert!(matches!(jobs, 1 | 4 | 8));
++    let label = std::env::var("TOYBOXES_STUDY_PROBE").unwrap();
++    let probe = match label.as_str() {
++        "on" => Probe::On,
++        "off" => Probe::Off,
++        _ => panic!("study probe must be on or off"),
++    };
++    let ((off_ns, off), (on_ns, on)) = match probe {
++        Probe::On => (calibrate(Probe::Off), calibrate(Probe::On)),
++        Probe::Off => {
++            let on = calibrate(Probe::On);
++            (calibrate(Probe::Off), on)
++        }
++    };
++    assert_eq!((off.count, on.count), (0, SCANS));
++    let lab = Lab::new(jobs);
++    let names = lab.register(jobs, false);
++    arm(probe);
++    let result = lab.managed.start(&names);
++    let sample = take();
++    lab.assert_released();
++    let mut reports = result.unwrap();
++    reports.sort_unstable_by(|a, b| a.name.cmp(&b.name));
++    assert_eq!(reports.len(), jobs);
++    let records = lab.managed.list().unwrap();
++    assert_eq!(records.len(), jobs);
++    for ((report, name), record) in reports.iter().zip(&names).zip(&records) {
++        assert_eq!(&report.name, name);
++        assert!(report.error.is_none());
++        assert_eq!(report.fuel_used, EXPECTED_FUEL);
++        assert_eq!(report.logs, EXPECTED_LOGS);
++        assert_eq!(&record.name, name);
++        assert_eq!(record.state, "succeeded");
++        assert_eq!(record.fuel_used, EXPECTED_FUEL);
++        assert!(record.error.is_none());
++        assert_eq!(lab.managed.logs(name).unwrap(), EXPECTED_LOGS);
++    }
++    assert_eq!(sample.count, if probe == Probe::On { jobs } else { 0 });
++    let prepare_ns = sample.prepare.unwrap();
++    let schedule_managed_ns = sample.schedule.unwrap();
++    let scan_ns = &sample.scans[..sample.count];
++    assert!(prepare_ns > 0 && schedule_managed_ns > 0);
++    assert!(scan_ns.iter().sum::<u64>() <= prepare_ns);
++    println!(
++        "TOYBOXES_PREFLIGHT {}",
++        serde_json::json!({
++            "schema_version": 1, "jobs": jobs, "probe": label,
++            "prepare_ns": prepare_ns, "schedule_managed_ns": schedule_managed_ns,
++            "scan_ns": scan_ns, "empty_scan_ns": on.scans,
++            "calibration_on_ns": on_ns, "calibration_off_ns": off_ns,
++            "fuel_per_job": EXPECTED_FUEL, "pool_released": true,
++        })
++    );
++}
++
++#[test]
++#[ignore = "research-only phase error control; not a timing sample"]
++fn embedded_preflight_failure_control() {
++    require_embedded_guest();
++    let lab = Lab::new(4);
++    let names = lab.register(4, true);
++    arm(Probe::On);
++    let result = lab.managed.start(&names);
++    let sample = take();
++    assert_eq!(result.unwrap_err().code, "E_IO");
++    assert_eq!(sample.count, 3);
++    assert!(sample.prepare.is_some());
++    assert!(sample.schedule.is_none());
++    lab.assert_released();
++    let records = lab.managed.list().unwrap();
++    assert_eq!(records.len(), names.len());
++    for (record, name) in records.iter().zip(&names) {
++        assert_eq!(&record.name, name);
++        assert_eq!(record.state, "failed");
++        assert_eq!(record.fuel_used, 0);
++        assert_eq!(record.error.as_ref().unwrap().code, "E_IO");
++        assert!(lab.managed.logs(name).unwrap().is_empty());
++    }
++}
