@@ -103,3 +103,21 @@ The same generic E_POOL came back from three different ordinary configuration fa
 
 2026-12-16T12:07:49+09:00 | Astra 1 (Lead) | TEST AND DECISION
 Both exact CLI builds refused each request and left the pool unmodified. The candidate identified memory (7340032 bytes), storage (0 bytes), and CPU (1 millicore) while preserving E_POOL and the JSON shape. Keep the pressure evidence separately reproducible; this diagnostics patch grants nothing and changes no limit.
+
+2026-12-16T12:18:43+09:00 | Astra 4 (Languages), Astra 3 (Isolation) | CONDITION
+The archive should be a detached copy of the already reviewed guest and exact linked notices, not a new language runtime. A fixed checksum can detect a mismatch against trusted metadata; the ordinary loader checks Wasm shape/permissions but does not attest an arbitrary override. Do not install automatically or silently choose a new interpreter.
+
+2026-12-16T12:18:43+09:00 | Astra 5 (CLI) | TEST
+Pin the canonical pack inventory separately from the adapter-source inventory. A changed sample or readme cannot re-emit a different ZIP under the same revision. The stored archive and sidecar reproduced byte-for-byte under the two checked local Python versions.
+
+2026-12-16T12:18:43+09:00 | Astra 6 (QA), Astra 2 (Engine), Astra 1 (Lead) | TEST AND DECISION
+The exact two older Linux Slim archives ran both samples delivered by the pack with an empty PATH and an explicit absolute guest path. The unset, invalid-path, incorrect-ABI and unsupported-language checks failed as intended. Even identical external bytes remain an independent preparation path, not embedded reuse or native Python. Deliver the pack as an optional asset only.
+
+2026-12-16T12:30:46+09:00 | Astra 5 (CLI), Astra 1 (Lead) | FINDING
+The current 100-row reports exhausted the normal budget. Measure any required extra budget in a separate diagnostic run; it is not default compatibility. Reader and DictReader produce the same logical checksum, but also use different field lookups, so the difference is not solely parser time.
+
+2026-12-16T12:30:46+09:00 | Astra 6 (QA), Astra 4 (Languages) | OBJECTION AND RESOLVE
+The first combined shortcut failed a previously supported lenient EOF case with “name 'row' is not defined”. Hold it before timing. The revised split initializes quoted-record state before its EOF handler; plain rows only take the fast path when their length proves a bounded split. Both the prior valid behavior and existing error limits are still checked.
+
+2026-12-16T12:30:46+09:00 | Astra 5 (CLI), Astra 6 (QA), Astra 1 (Lead) | TEST AND DECISION
+Independent parity passed the shared report plus 31 corner observations. The selected inline source reduced the ordinary checksum reader and DictReader fuel by 27.36% and 28.70%, with both still over the default. On a separately named 100-row temperature count/sum, the old source exhausted default fuel and the candidate returned the same expected result with 85,550,304 fuel. Keep Pack 1 unchanged; prove a rebuilt imported module separately before considering a release.
