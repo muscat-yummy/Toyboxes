@@ -44,6 +44,49 @@ subject to the storage quota. See [isolation](isolation.md). Any guest
 can print its own configuration, data or traceback. Never give it secrets
 that should not appear in logs.
 
+## Read a small CSV export
+
+```sh
+toyboxes run examples/python/csv-report.toybox
+```
+
+The [same script](../examples/python/csv_report.py) runs unchanged on
+CPython. It reads a small CSV with CRLF, quoted delimiters, doubled quotes
+and an embedded newline, then prints three temperature readings. The
+manifest sets a 9 MiB logical memory envelope and disables guest files;
+the program works from an in-memory string.
+
+The bundled `csv` is a first-party subset, loaded from read-only source
+inside the Wasm guest on first import. Use `reader(lines)` or
+`DictReader(lines, fieldnames=None, restkey=None, restval=None)`.
+Supply one physical text line per item, preserving line endings where
+embedded newlines matter. Both use the default `excel` dialect; supported
+overrides are a single printable ASCII delimiter other than the double
+quote, and `strict=True`. Readers expose `line_num` and `DictReader`
+exposes inferred or supplied `fieldnames`. Limits are 4,096 characters
+per field, 16,384 per input record (including line endings), and 128
+fields per row. Exceeding a limit raises `csv.Error`, or the runtime
+can exhaust fuel or linear memory first.
+
+There is no writer, sniffer, dialect registry, non-default quote/escape
+character or numeric coercion. `csv` never opens a file; reading an
+operator-supplied buffer or a sandbox-private file is a separate step.
+Do not treat these tests as coverage of the full CPython module.
+
+Run `python3 scripts/check-python-compat.py --binary target/release/toyboxes`
+with a default build to compare two shared fixtures against local CPython.
+There is no need to install Python to run either guest.
+
+A Linux x86-64 release build matched CPython 3.12.16 in both fixtures.
+The three-reading report used **37,955,789 fuel** and one measured
+**5,448 KiB peak process RSS** under a 128 MiB virtual-address-space
+ceiling (default 250 millicores, 9 MiB logical guest envelope). Seven
+fresh report invocations without the ceiling had 649 ms median wall
+time. A separate 100-row unquoted input summed correctly under 250
+million fuel (181,588,438 used; 10 MiB logical, 1 core). The 100 million
+default fuel is not sufficient for every CSV. These workload observations
+are neither process-memory guarantees nor whole-service benchmarks.
+
 ## Compatibility and resources
 
 - Use one UTF-8 script up to 1 MiB, without embedded NUL bytes. There is no
@@ -51,8 +94,10 @@ that should not appear in logs.
   dictionaries, comprehensions, strings and small JSON reports are the
   primary use case. Integer arithmetic uses PocketPy's 64-bit integer type,
   not CPython's arbitrary-precision `int`. Neither the language nor its
-  modules guarantee CPython semantics.
-- Selected built-ins include `math`, `json`, `base64` and a limited `sys`.
+  modules guarantee CPython semantics. For example, generator expressions
+  inside function calls are not supported; use an explicit loop.
+- Selected modules include `math`, `json`, `base64`, a limited `sys`
+  and the `csv` reader subset above.
   No `pip`, PyPI packages, native extensions, host `open`, `os`, clock,
   standard input, threads, `asyncio`, DNS, sockets, TLS or WebSockets.
   `discord.py` is **not supported**. Disabling restrictions is not a
@@ -88,7 +133,7 @@ dependency audit for adopting another VM.
 
 | Candidate | Existing code and packages | Resource and integration trade-off |
 | --- | --- | --- |
-| **[PocketPy](https://github.com/pocketpy/pocketpy/blob/v2.2.1/include/pocketpy/config.h), MIT** | Scripting subset; no CPython extensions or full standard library. | Chosen. The C interpreter fits in a 363,471-byte guest with OS, DLL and thread support off. Parsing, GC and C routines execute under the same Wasm metering. A second interpreter layer costs startup and throughput. |
+| **[PocketPy](https://github.com/pocketpy/pocketpy/blob/v2.2.1/include/pocketpy/config.h), MIT** | Scripting subset; no CPython extensions or full standard library. | Chosen. The C interpreter fits in a 370,569-byte guest with OS, DLL and thread support off. Parsing, GC and C routines execute under the same Wasm metering. A second interpreter layer costs startup and throughput. |
 | [CPython WASI](https://github.com/python/cpython/tree/main/Platforms/WASI), [PSF](https://docs.python.org/3/license.html) | Best candidate for Python semantics and many pure-Python packages. Native wheels do not target this ABI. [ensurepip](https://docs.python.org/3/library/ensurepip.html) is unavailable. | Tier 2 upstream build, but not a drop-in ToyBoxes module. Requires a new guest profile, a limited WASI adapter, packaged stdlib and a larger module budget. Measure before promising constrained hosts. |
 | [RustPython](https://github.com/RustPython/RustPython#WASI), MIT | Standalone WASI build can freeze stdlib; native SSL and pip instructions do not establish WASI networking or wheel support. | Optional JIT can stay off. Investigate as a separate guest; embedding natively would require independently metering Rust built-ins and allocations. Frozen code trades I/O for larger binary and translation cost. |
 | [MicroPython](https://github.com/micropython/micropython), MIT | Small subset and port-specific modules. MicroPython async support is not CPython package compatibility. | Strong low-memory alternative. [Official WebAssembly](https://github.com/micropython/micropython/tree/master/ports/webassembly) relies on Emscripten/JS glue. The [experimental WASI build](https://github.com/simonw/micropython-wasm/blob/main/scripts/build_micropython_wasi.py) uses exception handling not supported by [Wasmi](https://github.com/wasmi-labs/wasmi#webassembly-features). A dedicated port needs ongoing maintenance. |
@@ -119,6 +164,17 @@ and transport, certificate verification, reconnect handling and heartbeat
 timing would all need tests. Start with a local mock gateway and no secrets.
 A separate capability-based event adapter could serve small scripts, but
 requires application changes and would **not** imply discord.py compatibility.
+
+Do not advertise a CPython or Discord compatibility pack until an exact
+guest build loads a published, pinned dependency set offline, imports
+`discord` and `aiohttp` without changes, and runs a representative bot
+against a local mock. Record import/startup time, fuel and peak process RSS.
+The mock should exercise certificate validation, REST, Gateway WebSocket
+identification, heartbeat/acknowledgment, one delivered event and
+reconnection. Negative checks must still reject unauthorized peers,
+credentials and access to ambient host I/O. Record the exact Python,
+package and SDK versions, and measure real deployment limits separately.
+The CSV fixture only verifies the declared offline reader subset.
 
 ### Sequencing and extension criteria
 

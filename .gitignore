@@ -2,3 +2,4 @@
 .toyboxes/
 *.tmp
 __pycache__/
+/dist/

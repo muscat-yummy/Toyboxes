@@ -113,3 +113,44 @@ fn python_loops_share_the_lifetime_fuel_budget() {
     assert_eq!(result["data"][0]["logs"], "ready\n");
     assert!(result["data"][0]["fuel_used"].as_u64().unwrap() <= 20_000_000);
 }
+
+#[test]
+fn csv_parses_the_cpython_corpus_with_no_host_io() {
+    let lab = Case::new();
+    let file = lab.script(include_bytes!("fixtures/python_csv.py"));
+    let result = lab.run(
+        &file,
+        &["--memory", "10MiB", "--fuel", "300000000"],
+        Some(Path::new(PACK)),
+    );
+    assert_eq!(result["ok"], true, "{result}");
+    let logs = result["data"][0]["logs"].as_str().unwrap();
+    let data: Value = serde_json::from_str(logs).unwrap();
+    assert_eq!(data["rows"][1][1], "Fan \"on\"");
+    assert_eq!(data["rows"][2][1], "first\r\nsecond");
+    assert_eq!(data["rows"][2][0], "北口");
+    assert_eq!(data["mapped"][1]["b"], "missing");
+    assert_eq!(data["strict_rejected"], 3);
+}
+
+#[test]
+fn csv_caps_field_record_and_column_size() {
+    let lab = Case::new();
+    let file = lab.script(
+        r#"import csv
+for line in ["a"*4097, '"'+("a"*4097)+'"', ","*128, "b"*16385]:
+    try:
+        list(csv.reader([line]))
+    except csv.Error:
+        print("bounded")
+        continue
+    raise AssertionError("oversized CSV record accepted")
+"#,
+    );
+    let result = lab.run(&file, &["--fuel", "300000000"], Some(Path::new(PACK)));
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(
+        result["data"][0]["logs"],
+        "bounded\nbounded\nbounded\nbounded\n"
+    );
+}

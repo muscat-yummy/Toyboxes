@@ -1,5 +1,37 @@
 # ToyBoxes の使い方
 
+## ZIP から実行する
+
+対応するバイナリ ZIP がある場合は、Rust・Cargo・ホストの Python を入れずに使えます。
+環境に合うファイルを選び、信頼できる配布元の `.zip.sha256` と照合してから、自分のフォルダに展開します。
+ZIP のビルド対象は Windows x64、Apple Silicon の macOS、glibc を使う Linux x86-64 です。
+Alpine など musl を使う環境に glibc 版は使えません。
+
+展開した中の `bin` と `examples` が並んでいるフォルダで実行します。
+
+Windows PowerShell:
+
+```powershell
+.\bin\toyboxes.exe --version
+.\bin\toyboxes.exe run examples/hello.wasm
+```
+
+Linux・macOS:
+
+```sh
+./bin/toyboxes --version
+./bin/toyboxes run examples/hello.wasm
+```
+
+`Hello, ToyBoxes!` と表示されれば実行成功です。展開で実行権限が消えた場合は
+`chmod u+x ./bin/toyboxes` を実行します。実行が禁止された保存先では権限を付けても起動できません。
+`-slim` は Python 実行環境を内蔵しない版です。[ZIP の選び方・チェックサムの照合方法](install.md)も参照してください。
+
+以下の例で `toyboxes` が見つからない場合は、展開した `bin` を PATH に追加するか、
+上と同じように実行ファイルのパスを指定してください。
+
+## ソースからインストールする
+
 Rust 1.90 以降と Cargo がある環境で、ソースの `Cargo.toml` があるディレクトリに移動し、次を実行します。
 
 ```sh
@@ -24,6 +56,13 @@ toyboxes run examples/python/main.py --memory 64MiB
 標準ビルドの Python 実行環境は WebAssembly 版の PocketPy です。CPython とは互換性に差があり、
 pip、asyncio、TCP、TLS、WebSocket、discord.py は利用できません。
 失敗してもホストの Python を起動しません。詳細は[対応状況](languages.md)を参照してください。
+
+```sh
+toyboxes run examples/python/csv-report.toybox
+```
+
+この例は `csv.reader` でカンマを含む引用欄や複数行のフィールドを読み、温度を表示します。
+論理メモリ枠は 9 MiB です。CSV の書き出しや CPython の標準ライブラリ全体には対応していません。
 
 ## SDK 限定の通信実験
 

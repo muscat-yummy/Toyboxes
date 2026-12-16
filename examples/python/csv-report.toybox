@@ -1,0 +1,7 @@
+name = "csv-report"
+entry = "csv_report.py"
+runtime = "python"
+memory = "9MiB"
+storage = "0B"
+filesystem = "none"
+network = "deny"

@@ -40,8 +40,13 @@ Linux x86-64, IPv4 loopback using test-owned sockets and ephemeral ports:
   also passed with `connected-io` but without embedded Python.
 - Rust **1.90.0** cross-target `cargo check` passed for x86-64 Linux,
   x86-64 MSVC Windows and Apple Silicon macOS. This checks code and test
-  types only. The [initial alpha CI](audit.md) predates this experiment.
-  No native Windows or macOS runtime result is claimed for connected I/O.
+  types only.
+- On the [reviewed experiment commit](https://github.com/muscat-yummy/Toyboxes/commit/7ed129171d432865af7839b372d71ecef2302538),
+  [GitHub Actions run 49691441260](https://github.com/muscat-yummy/Toyboxes/actions/runs/49691441260)
+  passed the connected integration and endpoint unit tests on Ubuntu,
+  macOS and Windows hosted runners. Windows exercised send-only UDP
+  and rejected receive grants. These runs used loopback, not physical
+  user devices, a provider, IPv6 routes or this later archive workflow.
 
 Repeat from the worktree:
 
@@ -69,9 +74,7 @@ processing, wall-clock delay or process RSS. The OS and interpreter
 remain trusted. Treat all inbound bytes as untrusted. The experiment does
 not enable sockets for CPython, PocketPy, TOML, CLI or native programs.
 
-Before promoting this experiment, run its tests natively on supported
-platforms, exercise IPv6 and lock down the intended operator contract.
-In particular verify both Windows TCP and its send-only UDP restriction,
-and UDP source-address handling on macOS. No external service, Altare
-host, IPv6 route, adverse network conditions, or kernel-resource
-measurement was included in this review.
+Before promoting this experiment, exercise IPv6 and review the intended
+operator contract. No external service, Altare host, IPv6 route, adverse
+network conditions, or kernel-resource measurement was included in this
+review.

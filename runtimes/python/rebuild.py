@@ -43,6 +43,30 @@ def restrict_modules(root):
     file.write_text(code[:start] + code[end:])
 
 
+def embed_csv(root):
+    # Append first-party source to the existing lazy in-memory module loader.
+    # Use fixed-width octal escapes for non-ASCII and C-special bytes.
+    original = (HERE / "csv.py").read_bytes()
+    lines = [
+        '"' + "".join(chr(c) if 32 <= c < 127 and c not in (34, 92)
+                      else f"\\{c:03o}" for c in line) + '"'
+        for line in original.splitlines(keepends=True)
+    ]
+    file = root / "src/common/_generated.c"
+    code = file.read_text()
+    dispatch = "const char* load_kPythonLib(const char* name) {\n"
+    if code.count(dispatch) != 1:
+        raise SystemExit("Unexpected PocketPy source-module dispatcher")
+    addition = (
+        "static const char toyboxes_csv[] =\n"
+        + "\n".join(lines)
+        + ";\n\n"
+        + dispatch
+        + '    if (strcmp(name, "csv") == 0) return toyboxes_csv;\n'
+    )
+    file.write_text(code.replace(dispatch, addition))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("pocketpy", type=Path, help="PocketPy 2.2.1 source .tar.gz")
@@ -56,6 +80,7 @@ def main():
         root = work / "pocketpy-2.2.1"
         compiler = work / "wasi-sdk-35.0-x86_64-linux/bin/clang"
         restrict_modules(root)
+        embed_csv(root)
         # The release tarball includes the generated Python library strings.
         # Never execute upstream build scripts or import host Python modules.
         files = sorted(str(f.relative_to(root)) for f in (root / "src").rglob("*.c")

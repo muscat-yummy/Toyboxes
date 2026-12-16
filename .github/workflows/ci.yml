@@ -44,3 +44,78 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo test --locked --all-features --lib engine::tests
       - run: cargo run --locked --features connected-io --example connected
+
+  package:
+    name: Portable archives / ${{ matrix.target }}
+    # CI artifacts only. Never publish a GitHub Release from this workflow.
+    if: github.event_name != 'pull_request'
+    needs: [test, review]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            exe: toyboxes
+          - os: macos-15
+            target: aarch64-apple-darwin
+            exe: toyboxes
+          - os: windows-2022
+            target: x86_64-pc-windows-msvc
+            exe: toyboxes.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ matrix.target }}
+      EXE: ${{ matrix.exe }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+      - name: Build, package and test both CLI variants
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(rustc +stable -vV | tr -d '\r' | sed -n 's/^host: //p')" = "$TARGET"
+          mkdir -p dist/default dist/slim
+          {
+            printf 'Source commit: %s\nTarget: %s\nRunner OS and architecture: %s %s\n' "$GITHUB_SHA" "$TARGET" "$RUNNER_OS" "$RUNNER_ARCH"
+            rustc +stable -vV
+          } > dist/BUILD.txt
+          rust_notices="$(rustc +stable --print sysroot)/share/doc/rust/COPYRIGHT-library.html"
+          python scripts/test_package_smoke.py
+          for variant in default slim; do
+            flags=(--release --locked)
+            runtime=embedded
+            if [[ "$variant" == slim ]]; then
+              flags+=(--no-default-features)
+              runtime=none
+            fi
+            cargo +stable build --target "$TARGET" "${flags[@]}"
+            binary="target/$TARGET/release/$EXE"
+            if [[ "$RUNNER_OS" == Linux ]]; then
+              readelf --dynamic --version-info "$binary" > "dist/$variant/ELF-linkage.txt"
+            fi
+            if [[ "$RUNNER_OS" == macOS ]]; then
+              otool -L "$binary" > "dist/$variant/Mach-O-linkage.txt"
+              otool -l "$binary" >> "dist/$variant/Mach-O-linkage.txt"
+            fi
+            if [[ "$variant" == default ]]; then
+              python scripts/check-python-compat.py --binary "$binary"
+            fi
+            python scripts/package.py --binary "$binary" --target "$TARGET" \
+              --variant "$variant" --output-dir "dist/$variant" --rust-notices "$rust_notices"
+            python scripts/smoke-package.py dist/"$variant"/*.zip --python-runtime "$runtime"
+          done
+      - name: Upload verified CI archives
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ToyBoxes-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

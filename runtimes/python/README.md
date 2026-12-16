@@ -1,6 +1,6 @@
 # Reproducing the PocketPy guest
 
-The default build embeds `pocketpy.wasm` (363,471 bytes). It can run offline;
+The default build embeds `pocketpy.wasm` (370,569 bytes). It can run offline;
 neither Python nor the WASI SDK is required to use the CLI. The [compatibility
 guide](../../docs/languages.md) describes the supported subset and limits.
 
@@ -37,8 +37,9 @@ reproducibility across compiler versions or build hosts.
 
 `rebuild.py` removes module registrations and matching vector dispatch
 cases from a temporary copy. It compiles the upstream C sources, including
-the generated strings for in-memory Python modules. The OS, DLL and thread
-features are disabled. `deny.c` terminates guest exits and failed allocations
+the generated strings for in-memory Python modules. It adds ToyBoxes'
+MIT-licensed `csv.py` to the same lazy loader; no CPython source is
+copied. The OS, DLL and thread features are disabled. `deny.c` terminates guest exits and failed allocations
 inside Wasm, and denies residual libc file and polling calls. `guest.c`
 implements the [ToyBoxes ABI](../../docs/engine.md). Only five function
 imports are present: `toyboxes.source`, `log`, `env`, `read` and `write`.

@@ -29,8 +29,10 @@ The following inventory describes the original alpha.
    procedure](docs/hosting.md) on dedicated restricted hosts. Record startup,
    peak whole-application memory, sustained CPU, explicit stop and abrupt
    restart. Extend the [initial alpha CI results](docs/audit.md) to the
-   connected SDK on Windows, macOS and Linux. Test installation on systems
-   without development tools. Type-checking is not execution.
+   connected SDK on Windows, macOS and Linux. Test extracted [native CLI
+   archives](docs/install.md) without build tools and evaluate the
+   [static Linux probe](docs/static-linux.md) before publishing it.
+   Type-checking is not execution.
 2. **Explicit network capabilities.** Begin with operator-supplied connected
    endpoints, not arbitrary guest-selected hosts. Bound bytes, calls, socket
    buffers and pending work. Nonblocking I/O, cancellation and per-peer policy
@@ -47,7 +49,8 @@ The following inventory describes the original alpha.
    limits. Validate imports and startup budgets before enabling shared,
    immutable runtime caches. Keep state private. CPython, package installation
    and asynchronous network clients require their own compatibility and
-   resource tests. Passing a small Python script does not clear these gates.
+   resource tests. Follow the [Python acceptance gates](docs/python-acceptance.md).
+   Passing a small Python script does not clear these gates.
 5. **Lifecycle and release engineering.** Evaluate opt-in supervised restart
    with bounded retries, backoff and cancellation. Publish tested binaries
    with checksums and notices only after independent review, tested
