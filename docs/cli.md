@@ -36,6 +36,9 @@ arbitrary manifests as guest data.
 Use `toyboxes` before each command. Flags take separate values. Add
 `--json` once for machine-readable output. No background daemon is started.
 
+See [First managed batch](managed-quickstart.md) for the archive-based
+exercise in a disposable pool.
+
 Example from the repository root in a fresh, writable working directory:
 
 ```sh

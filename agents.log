@@ -160,3 +160,9 @@ Do not add a read-only live admission preview: normal catalog transactions can r
 
 2026-12-16T22:22:00+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
 Both new native tests passed in Default and Slim. With two ordinary absent fixtures, the message named the first failure in request order, then the next after the first was restored. No guest reports, fuel or logs; all reservations returned. Explicit retry after restoring both produced the three exact greetings. Capacity and busy refusals kept priority and one-shot errors stayed unchanged. Nine existing CLI tests, one hosting test and twelve managed tests passed on Linux.
+
+2026-12-16T23:24:39+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 4 (Languages), Astra 5 (CLI), Astra 1 (Lead) | CONDITION AND DECISION
+The manual CLI guide already has the commands. Close the setup gap with one optional disposable walkthrough for the exact matching extracted package. Use the two already shipped examples, isolate the copied manifest entries and pool, and distinguish current package artifacts from the earlier review ZIP. No new runtime command, host grant, or test of somebody's real pool.
+
+2026-12-16T23:24:39+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
+The actual documented helper passed once on the exact official GNU/Linux Slim archive. Both distinct guests succeeded, then the ordinary missing receipt was named before execution with zero fuel/logs/reservations. The exact copied input was restored and one explicit retry succeeded. The installed files and ambient test pool were unchanged and scratch was removed. The other platforms have hosted source and package evidence, not this separate exercise.
