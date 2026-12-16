@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ToyBoxes guest manifest",
+  "description": "Apply to the parsed TOML object. Byte counts, file metadata, reserved capacity and combined limits are checked by ToyBoxes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "entry"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$",
+      "description": "Defaults to the .toybox filename without extension."
+    },
+    "entry": {
+      "type": "string",
+      "pattern": "^[^/:\\\\\\u0000-\\u001f][^:\\\\\\u0000-\\u001f]*\\.(wasm|py)$",
+      "not": {
+        "pattern": "(^|/)\\.\\.(/|$)"
+      },
+      "description": "Local file relative to the manifest's directory. Use forward slashes. No symlinks."
+    },
+    "runtime": {
+      "enum": [
+        "wasm",
+        "python"
+      ],
+      "description": "Defaults to the matching entry extension."
+    },
+    "memory": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*(B|KiB|MiB|GiB)$",
+      "default": "64MiB"
+    },
+    "storage": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)(B|KiB|MiB|GiB)$",
+      "default": "1MiB"
+    },
+    "cpu": {
+      "type": "string",
+      "pattern": "^(0\\.[0-9]{1,3}|1(\\.0{1,3})?)core$",
+      "not": {
+        "pattern": "^0\\.0{1,3}core$"
+      },
+      "default": "0.25core"
+    },
+    "fuel": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9223372036854775807,
+      "default": 100000000
+    },
+    "filesystem": {
+      "enum": [
+        "private",
+        "none"
+      ],
+      "default": "private"
+    },
+    "network": {
+      "const": "deny",
+      "default": "deny"
+    },
+    "restart": {
+      "const": "never",
+      "default": "never"
+    },
+    "env": {
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": {
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 4096,
+        "not": {
+          "pattern": "\\u0000"
+        }
+      },
+      "default": {}
+    }
+  },
+  "if": {
+    "properties": {
+      "entry": {
+        "pattern": "\\.py$"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "runtime": {
+        "const": "python"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "runtime": {
+        "const": "wasm"
+      }
+    }
+  }
+}

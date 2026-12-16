@@ -1,0 +1,102 @@
+# Rust SDK
+
+Use the `toyboxes` library in this workspace. In another Rust project, point
+Cargo at a trusted checkout (adjust the path):
+
+```toml
+[dependencies]
+toyboxes = { path = "../Toyboxes" }
+```
+
+Build the API docs with `cargo doc --locked --no-deps`. Run the complete
+[embedding example](../examples/embed.rs) with
+`cargo run --locked --example embed` from the ToyBoxes repository root.
+
+## In-process batch
+
+```rust
+use std::path::Path;
+use toyboxes::{Limits, Result, Session, config};
+
+fn main() -> Result<()> {
+    let spec = config::load(Path::new("examples/hello.toybox"))?;
+    let session = Session::new(Limits::pool_default())?;
+    let reports = session.run(&[spec], |_, _| false)?;
+    for report in reports {
+        if let Some(error) = report.error {
+            return Err(error);
+        }
+        // Do not print arbitrary guest text directly to a terminal.
+        println!(
+            "{}: {} bytes logged, {} fuel used",
+            report.name,
+            report.logs.len(),
+            report.fuel_used
+        );
+    }
+    Ok(())
+}
+```
+
+`Session::new(capacity: Limits) -> Result<Session>` creates an in-memory
+pool. It does not open a managed home or see CLI reservations. Reuse
+one session when callers need to share limits. A fresh session represents
+a separate pool.
+
+- `session.run(&[Spec], stop) -> Result<Vec<Report>>` admits and schedules a
+  batch in the calling thread. `stop` is an `FnMut(&str, u64) -> bool`:
+  return `true` to request cancellation for that guest. It receives the
+  name and fuel used at a scheduling boundary. Keep the callback short
+  and nonblocking. The host callback is trusted and is not metered.
+- `session.used() -> Limits` reports outstanding reservations.
+- `config::load(&Path) -> Result<Spec>` parses and validates a trusted
+  `.toybox`. `config::direct(&Path) -> Result<Spec>` constructs defaults for
+  an explicit `.wasm` or `.py` path. It does not read the guest. Use
+  `spec.validate()?` after changing fields.
+- `config::parse_bytes(&str) -> Result<u64>` and
+  `config::parse_cpu(&str) -> Result<u32>` convert the CLI units.
+  `Limits { memory, storage, cpu }` uses bytes, bytes and millicores.
+  `Limits::default()` is a guest allocation; `Limits::pool_default()` is
+  a pool capacity. See [limits and fields](cli.md).
+- `Spec` holds `name: String`, `entry: PathBuf` (absolute UTF-8 host path),
+  `runtime: Runtime` (`Wasm` or `Python`), `limits: Limits`, `fuel: u64`,
+  `env: BTreeMap<String, String>` and `filesystem: bool`. A caller must
+  control the file and its parent directories. Do not deserialize
+  untrusted host paths or give clients an unrestricted file selector.
+
+## Persistent registration
+
+Construct `Managed::new(home: PathBuf)` with a private local path. The CLI
+reads `TOYBOXES_HOME`; library callers provide the path explicitly.
+Each call below takes `&self` and returns `toyboxes::Result<T>`.
+
+| Call | Success value | Effect |
+| --- | --- | --- |
+| `init(Limits)` | `()` | Create the on-disk pool once |
+| `create(Spec)` | `()` | Register settings and entry path |
+| `start(&[String])` | `Vec<Report>` | Run a named batch in the foreground |
+| `stop(&str)` | `()` | Request cancellation of an active guest |
+| `restart(&str)` | `Report` | Stop, wait, run a fresh instance |
+| `run(Spec)` | `Report` | Run once, using an existing pool if present |
+| `list()` | `Vec<Record>` | Read registrations and status |
+| `stats()` | `Stats` | Read capacity, reservations and active count |
+| `logs(&str)` | `String` | Read the last available managed log |
+| `remove(&str)` | `()` | Drop an inactive registration and its log |
+
+Calls using the same home cooperate through local file locks. Inputs and
+state live outside the guest VFS. A missing home selects a one-shot pool
+for `run` only. See [lifecycle and recovery](cli.md) before creating a
+long-running supervisor.
+
+## Results and guest interface
+
+A host-side failure is `Err(Error { code, message })`. A scheduled guest
+can fail even when the outer `Result` is `Ok`. Inspect **every**
+`Report { name, fuel_used, logs, error }`. `error: Option<Error>` distinguishes
+completion from a trap, cancellation or exhaustion. Treat `logs` as
+untrusted data. These structures are also used by [CLI JSON](cli.md).
+
+For guests, see [imports](engine.md), [minimal logger](../examples/hello.wat)
+and [private file example](../examples/receipt.wat). Guests import a small
+Wasm ABI, not this host Rust library. No Rust host functions are handed
+through to the guest automatically.

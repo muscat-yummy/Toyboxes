@@ -1,0 +1,279 @@
+#![forbid(unsafe_code)]
+use serde::Serialize;
+use std::env;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use toyboxes::{Error, Limits, Managed, Record, Report, Result, Stats, config};
+
+const HELP: &str = "\
+ToyBoxes - run a guest locally
+
+  toyboxes run FILE [--memory 64MiB] [--storage 1MiB] [--cpu 0.25core] [--fuel N]
+  toyboxes init [--memory 128MiB] [--storage 8MiB] [--cpu 1core]
+  toyboxes check-config FILE.toybox  (settings and file path only)
+  toyboxes create FILE.toybox
+  toyboxes start NAME [NAME...]
+  toyboxes stop NAME
+  toyboxes restart NAME
+  toyboxes list
+  toyboxes stats
+  toyboxes logs NAME
+  toyboxes remove NAME
+
+FILE: .wasm, .py (limited runtime), or .toybox. No native fallback.
+start and restart stay in the foreground; use stop from a second terminal.
+Managed commands use TOYBOXES_HOME or .toyboxes in this directory.
+Add --json for one response on stdout. Other options: --help, --version.";
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Output {
+    Text(String),
+    Action { action: &'static str, name: String },
+    Pool(Limits),
+    List(Vec<Record>),
+    Stats(Stats),
+    Reports(Vec<Report>),
+}
+
+#[derive(Serialize)]
+struct Envelope<'a> {
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<&'a Error>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data: Option<&'a Output>,
+}
+
+// Do not pass guest escape sequences or cursor movement commands to a terminal.
+fn plain(out: &mut impl Write, text: &str) -> io::Result<()> {
+    for c in text.chars() {
+        if c.is_control() && !matches!(c, '\n' | '\t') {
+            write!(out, "{}", c.escape_default())?;
+        } else {
+            write!(out, "{c}")?;
+        }
+    }
+    if !text.is_empty() && !text.ends_with('\n') {
+        writeln!(out)?;
+    }
+    Ok(())
+}
+
+impl Output {
+    fn print(&self, out: &mut impl Write) -> io::Result<()> {
+        match self {
+            Self::Text(text) => plain(out, text)?,
+            Self::Action { action, name } => writeln!(out, "{action}: {name}")?,
+            Self::Pool(limits) => writeln!(
+                out,
+                "Initialized: {} B memory, {} B storage, {} millicores",
+                limits.memory, limits.storage, limits.cpu
+            )?,
+            Self::List(records) => {
+                writeln!(
+                    out,
+                    "NAME\tSTATE\tMEMORY (B)\tSTORAGE (B)\tMILLICORES\tFUEL USED"
+                )?;
+                for rec in records {
+                    writeln!(
+                        out,
+                        "{}\t{}\t{}\t{}\t{}\t{}",
+                        rec.name,
+                        rec.state,
+                        rec.limits.memory,
+                        rec.limits.storage,
+                        rec.limits.cpu,
+                        rec.fuel_used
+                    )?;
+                }
+            }
+            Self::Stats(stats) => {
+                let (used, cap) = (&stats.used, &stats.capacity);
+                writeln!(
+                    out,
+                    "Running: {}\nMemory: {}/{} B\nStorage: {}/{} B\nCPU: {}/{} millicores",
+                    stats.running,
+                    used.memory,
+                    cap.memory,
+                    used.storage,
+                    cap.storage,
+                    used.cpu,
+                    cap.cpu
+                )?;
+            }
+            Self::Reports(reports) => {
+                for report in reports {
+                    if reports.len() > 1 || report.error.is_some() {
+                        let status = report.error.as_ref().map_or("ok", |e| e.code.as_str());
+                        writeln!(out, "[{}: {status}]", report.name)?;
+                    }
+                    plain(out, &report.logs)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn usage(message: &str) -> Error {
+    Error::new("E_USAGE", message)
+}
+
+fn options(args: &[String], limits: &mut Limits, mut fuel: Option<&mut u64>) -> Result<()> {
+    let mut seen = Vec::new();
+    for pair in args.chunks(2) {
+        let [flag, value] = pair else {
+            return Err(usage("each option needs one value"));
+        };
+        if seen.contains(&flag) {
+            return Err(usage("duplicate option"));
+        }
+        seen.push(flag);
+        match flag.as_str() {
+            "--memory" => limits.memory = config::parse_bytes(value)?,
+            "--storage" => limits.storage = config::parse_bytes(value)?,
+            "--cpu" => limits.cpu = config::parse_cpu(value)?,
+            "--fuel" => {
+                let budget = fuel
+                    .take()
+                    .ok_or_else(|| usage("--fuel is only valid for run"))?;
+                *budget = value
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|&n| n != 0 && value.bytes().all(|b| b.is_ascii_digit()))
+                    .ok_or_else(|| usage("--fuel expects a positive integer"))?;
+            }
+            _ => return Err(usage("unknown option; try toyboxes --help")),
+        }
+    }
+    Ok(())
+}
+
+fn execute(args: &[String]) -> Result<Output> {
+    let Some((command, rest)) = args.split_first() else {
+        return Ok(Output::Text(HELP.into()));
+    };
+    // Read-only diagnostics must not require or initialize a managed home.
+    match (command.as_str(), rest) {
+        ("help" | "-h" | "--help", []) => return Ok(Output::Text(HELP.into())),
+        ("-V" | "--version", []) => return Ok(Output::Text(env!("CARGO_PKG_VERSION").into())),
+        ("check-config", [file]) => {
+            config::load(Path::new(file))?;
+            return Ok(Output::Text("Configuration valid; guest not loaded".into()));
+        }
+        _ => {}
+    }
+    let home = match env::var_os("TOYBOXES_HOME") {
+        Some(home) if home.is_empty() => return Err(usage("TOYBOXES_HOME must not be empty")),
+        Some(home) => PathBuf::from(home),
+        None => PathBuf::from(".toyboxes"),
+    };
+    let manager = Managed::new(home);
+    Ok(match (command.as_str(), rest) {
+        ("init", flags) => {
+            let mut limits = Limits::pool_default();
+            options(flags, &mut limits, None)?;
+            manager.init(limits)?;
+            Output::Pool(limits)
+        }
+        ("run", [file, flags @ ..]) => {
+            let path = Path::new(file);
+            let mut spec = if file.ends_with(".toybox") {
+                config::load(path)?
+            } else {
+                config::direct(path)?
+            };
+            options(flags, &mut spec.limits, Some(&mut spec.fuel))?;
+            spec.validate()?;
+            Output::Reports(vec![manager.run(spec)?])
+        }
+        ("create", [file]) => {
+            let spec = config::load(Path::new(file))?;
+            let name = spec.name.clone();
+            manager.create(spec)?;
+            Output::Action {
+                action: "created",
+                name,
+            }
+        }
+        ("list", []) => Output::List(manager.list()?),
+        ("stats", []) => Output::Stats(manager.stats()?),
+        ("logs", [name]) => Output::Text(manager.logs(name)?),
+        ("start", names) if !names.is_empty() => Output::Reports(manager.start(names)?),
+        ("restart", [name]) => Output::Reports(vec![manager.restart(name)?]),
+        ("stop", [name]) => {
+            manager.stop(name)?;
+            Output::Action {
+                action: "stop requested",
+                name: name.clone(),
+            }
+        }
+        ("remove", [name]) => {
+            manager.remove(name)?;
+            Output::Action {
+                action: "removed",
+                name: name.clone(),
+            }
+        }
+        _ => {
+            return Err(usage(
+                "unknown command or wrong arguments; try toyboxes --help",
+            ));
+        }
+    })
+}
+
+fn dispatch() -> io::Result<ExitCode> {
+    let mut args = env::args_os().skip(1).collect::<Vec<_>>();
+    let flags = args.iter().filter(|v| *v == "--json").count();
+    args.retain(|v| v != "--json");
+    let result = if flags > 1 {
+        Err(usage("duplicate --json"))
+    } else {
+        args.into_iter()
+            .map(|v| {
+                v.into_string()
+                    .map_err(|_| usage("arguments must be UTF-8"))
+            })
+            .collect::<Result<Vec<_>>>()
+            .and_then(|args| execute(&args))
+    };
+    let data = result.as_ref().ok();
+    let error = match &result {
+        Err(e) => Some(e),
+        Ok(Output::Reports(reports)) => reports.iter().find_map(|r| r.error.as_ref()),
+        _ => None,
+    };
+    let mut out = io::stdout().lock();
+    if flags != 0 {
+        let envelope = Envelope {
+            ok: error.is_none(),
+            error,
+            data,
+        };
+        serde_json::to_writer(&mut out, &envelope)?;
+        writeln!(out)?;
+    } else {
+        if let Some(data) = data {
+            data.print(&mut out)?;
+        }
+        if let Some(error) = error {
+            plain(
+                &mut io::stderr().lock(),
+                &format!("{}: {}", error.code, error.message),
+            )?;
+        }
+    }
+    out.flush()?;
+    Ok(match error {
+        None => ExitCode::SUCCESS,
+        Some(e) if e.code == "E_USAGE" => ExitCode::from(2),
+        Some(_) => ExitCode::FAILURE,
+    })
+}
+
+fn main() -> ExitCode {
+    dispatch().unwrap_or(ExitCode::FAILURE)
+}

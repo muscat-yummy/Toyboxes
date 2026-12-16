@@ -1,0 +1,659 @@
+use std::collections::{BTreeMap, VecDeque};
+use std::fmt;
+use std::ops::Range;
+use std::thread;
+use std::time::Duration;
+use std::time::Instant;
+
+use wasmi::{
+    Caller, CompilationMode, Config, EnforcedLimits, Engine, ExternType, Linker, Memory, Module,
+    Store, StoreLimits, StoreLimitsBuilder, TrapCode, TypedFunc, TypedResumableCall,
+    TypedResumableCallHostTrap, TypedResumableCallOutOfFuel, Val, ValType,
+};
+
+use crate::isolation::{self, LOG_CAP, MAX_ENV_KEY_BYTES, MAX_PATH_BYTES, TRANSFER_CAP, Vfs};
+use crate::{Error, Report, Result, Spec, preflight};
+
+const NAMESPACE: &str = "toyboxes";
+const SOURCE_CAP: usize = 1 << 20;
+const MAX_VALUE_STACK: usize = 256 << 10;
+const GRANT_INTERVAL: Duration = Duration::from_millis(2);
+const STOP_PROBE_INTERVAL: Duration = Duration::from_millis(10);
+const FUEL_PER_MILLICORE: u64 = 500;
+const MAX_TURN_FUEL: u64 = 1 << 20;
+const CALL_BASE_FUEL: u64 = 64;
+const CALL_BYTES_PER_FUEL: u64 = 16;
+const BAD_ARG: i32 = -1;
+const NOT_FOUND: i32 = -2;
+const NO_CAPACITY: i32 = -3;
+const QUOTA: i32 = -4;
+const DENIED: i32 = -5;
+
+struct State {
+    limits: StoreLimits,
+    env: BTreeMap<String, String>,
+    source: Vec<u8>,
+    logs: Vec<u8>,
+    files: Vfs,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Call {
+    Log(i32, i32),
+    Source(i32, i32),
+    Env(i32, i32, i32, i32),
+    Read(i32, i32, i32, i32),
+    Write(i32, i32, i32, i32),
+}
+
+impl Call {
+    fn fuel(self) -> u64 {
+        // Clamp malformed arguments before charging. Every request is charged a
+        // base cost; invalid arguments cannot turn a pause into an unmetered loop.
+        let bounded = |n: i32, cap: usize| u64::from(n.max(0) as u32).min(cap as u64);
+        let size = match self {
+            Self::Log(_, len) => bounded(len, TRANSFER_CAP),
+            Self::Source(_, cap) => bounded(cap, SOURCE_CAP),
+            Self::Env(_, len, _, cap)
+            | Self::Read(_, len, _, cap)
+            | Self::Write(_, len, _, cap) => {
+                bounded(len, MAX_PATH_BYTES) + bounded(cap, TRANSFER_CAP)
+            }
+        };
+        CALL_BASE_FUEL + size.div_ceil(CALL_BYTES_PER_FUEL)
+    }
+
+    fn execute(self, memory: Memory, store: &mut Store<State>) -> i32 {
+        let (mem, state) = memory.data_and_store_mut(store);
+        match self {
+            Self::Log(ptr, len) => {
+                let Some(src) = span(mem, ptr, len, TRANSFER_CAP) else {
+                    return BAD_ARG;
+                };
+                if src.len() > LOG_CAP - state.logs.len() {
+                    return QUOTA;
+                }
+                state.logs.extend_from_slice(&mem[src]);
+                len
+            }
+            Self::Source(ptr, cap) => copy_to_guest(mem, &state.source, ptr, cap, SOURCE_CAP),
+            Self::Env(ptr, len, dst, cap) | Self::Read(ptr, len, dst, cap) => {
+                let key_cap = if matches!(self, Self::Env(..)) {
+                    MAX_ENV_KEY_BYTES
+                } else {
+                    MAX_PATH_BYTES
+                };
+                let Some(range) = span(mem, ptr, len, key_cap) else {
+                    return BAD_ARG;
+                };
+                let Ok(key) = std::str::from_utf8(&mem[range]) else {
+                    return BAD_ARG;
+                };
+                if key.is_empty() {
+                    return BAD_ARG;
+                }
+                let data = match self {
+                    Self::Env(..) => match state.env.get(key) {
+                        Some(value) => value.as_bytes(),
+                        None => return NOT_FOUND,
+                    },
+                    _ => match state.files.read(key) {
+                        Ok(value) => value,
+                        Err(error) => return abi_error(error),
+                    },
+                };
+                copy_to_guest(mem, data, dst, cap, TRANSFER_CAP)
+            }
+            Self::Write(ptr, len, src, size) => {
+                let (Some(key), Some(src)) = (
+                    span(mem, ptr, len, MAX_PATH_BYTES),
+                    span(mem, src, size, TRANSFER_CAP),
+                ) else {
+                    return BAD_ARG;
+                };
+                let Ok(key) = std::str::from_utf8(&mem[key]) else {
+                    return BAD_ARG;
+                };
+                match state.files.write(key, &mem[src]) {
+                    Ok(()) => size,
+                    Err(error) => abi_error(error),
+                }
+            }
+        }
+    }
+}
+
+impl fmt::Display for Call {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ToyBoxes host call pending")
+    }
+}
+
+impl std::error::Error for Call {}
+impl wasmi::errors::HostError for Call {}
+
+fn abi_error(error: Error) -> i32 {
+    match error.code.as_str() {
+        "E_NOT_FOUND" => NOT_FOUND,
+        "E_QUOTA" | "E_MEMORY" => QUOTA,
+        "E_DENIED" => DENIED,
+        _ => BAD_ARG,
+    }
+}
+
+fn span(mem: &[u8], ptr: i32, len: i32, cap: usize) -> Option<Range<usize>> {
+    let n = usize::try_from(len).ok().filter(|&n| n <= cap)?;
+    let start = ptr as u32 as usize;
+    let end = start.checked_add(n)?;
+    (end <= mem.len()).then_some(start..end)
+}
+
+fn copy_to_guest(mem: &mut [u8], src: &[u8], ptr: i32, len: i32, cap: usize) -> i32 {
+    if ptr == 0 && len == 0 {
+        return src.len() as i32;
+    }
+    let Some(dst) = span(mem, ptr, len, cap) else {
+        return BAD_ARG;
+    };
+    if src.len() > dst.len() {
+        return NO_CAPACITY;
+    }
+    mem[dst.start..dst.start + src.len()].copy_from_slice(src);
+    src.len() as i32
+}
+
+fn link(engine: &Engine) -> Result<Linker<State>> {
+    macro_rules! link {
+        ($linker:ident, $name:literal, $call:ident, $($x:ident),+) => {
+            $linker
+                .func_wrap(NAMESPACE, $name, |_: Caller<'_, State>, $($x: i32),+| -> std::result::Result<i32, wasmi::Error> {
+                    Err(wasmi::Error::host(Call::$call($($x),+)))
+                })
+                .map_err(|_| Error::new("E_ENGINE", "failed to set up capability imports"))?;
+        }
+    }
+    let mut linker = Linker::new(engine);
+    link!(linker, "log", Log, ptr, len);
+    link!(linker, "source", Source, ptr, cap);
+    link!(linker, "env", Env, key, len, dst, cap);
+    link!(linker, "read", Read, key, len, dst, cap);
+    link!(linker, "write", Write, key, len, src, size);
+    Ok(linker)
+}
+
+fn check_module(module: &Module, source: bool) -> Result<bool> {
+    let imports = module.imports();
+    let count = imports.len();
+    let mut has_source = false;
+    if count > preflight::MAX_IMPORTS as usize {
+        return Err(Error::new("E_IMPORT", "too many imports"));
+    }
+    for import in imports {
+        let arity = preflight::capability_arity(import.module(), import.name(), source)
+            .ok_or_else(|| {
+                Error::new(
+                    "E_IMPORT",
+                    "import is not in the ToyBoxes capability ABI for this runtime",
+                )
+            })?;
+        has_source |= (import.module(), import.name()) == (NAMESPACE, "source");
+        match import.ty() {
+            ExternType::Func(ty)
+                if ty.params().len() == usize::from(arity)
+                    && ty.params().iter().all(|&param| param == ValType::I32)
+                    && ty.results() == [ValType::I32] => {}
+            _ => {
+                return Err(Error::new(
+                    "E_IMPORT",
+                    "wrong type for ToyBoxes capability import",
+                ));
+            }
+        }
+    }
+
+    if source && !has_source {
+        return Err(Error::new(
+            "E_IMPORT",
+            "the Python runtime must import toyboxes.source",
+        ));
+    }
+    if count != 0 && !matches!(module.get_export("memory"), Some(ExternType::Memory(_))) {
+        return Err(Error::new(
+            "E_ENTRY",
+            "a module using capabilities must export its linear memory as 'memory'",
+        ));
+    }
+    if !matches!(module.get_export("_start"), Some(ExternType::Func(ty)) if ty.params().is_empty() && ty.results().is_empty())
+    {
+        return Err(Error::new("E_ENTRY", "module must export _start: () -> ()"));
+    }
+    Ok(count != 0)
+}
+
+enum Continuation {
+    Start(TypedFunc<(), ()>),
+    Fuel(TypedResumableCallOutOfFuel<()>),
+    Host(TypedResumableCallHostTrap<()>, Call),
+}
+
+impl Continuation {
+    fn needs(&self) -> u64 {
+        match self {
+            Self::Start(_) => 0,
+            Self::Fuel(wait) => wait.required_fuel(),
+            Self::Host(_, call) => call.fuel(),
+        }
+    }
+}
+
+pub(crate) struct Machine {
+    name: String,
+    millicores: u32,
+    quantum: u64,
+    remaining: u64,
+    used: u64,
+    credit: u64,
+    next: Option<Continuation>,
+    memory: Option<Memory>,
+    store: Store<State>,
+}
+
+impl Machine {
+    pub(crate) fn new(spec: &Spec, wasm: Vec<u8>, source: Vec<u8>) -> Result<Self> {
+        spec.validate()?;
+        if wasm.len() > isolation::module_cap(spec) || source.len() > isolation::source_cap(spec) {
+            return Err(Error::new("E_SIZE", "guest input exceeds its size limit"));
+        }
+
+        let memory_cap = isolation::linear_memory_cap(spec);
+        let mut config = Config::default();
+        config
+            .compilation_mode(CompilationMode::Eager)
+            .consume_fuel(true)
+            .allow_start_fn(false)
+            .ignore_custom_sections(true)
+            .enforced_limits(EnforcedLimits::strict())
+            .wasm_multi_memory(false)
+            .wasm_custom_page_sizes(false)
+            .wasm_tail_call(false)
+            .set_min_stack_height(4096)
+            .set_max_stack_height(MAX_VALUE_STACK)
+            .set_max_recursion_depth(512)
+            .set_max_cached_stacks(0);
+        // One engine per guest so translated bytecode is released along with
+        // the Store. There is no executable cache or cross-guest continuation.
+        preflight::check(&wasm, spec)?;
+        let engine = Engine::new(&config);
+        let module = Module::new(&engine, &wasm).map_err(|err| {
+            Error::new("E_MODULE", format!("invalid or unsupported module: {err}"))
+        })?;
+        drop(wasm);
+        let uses_host = check_module(&module, spec.runtime == crate::Runtime::Python)?;
+
+        let mut logs = Vec::new();
+        logs.try_reserve_exact(LOG_CAP)
+            .map_err(|_| Error::new("E_MEMORY", "unable to reserve log buffer"))?;
+        let limits = StoreLimitsBuilder::new()
+            .memory_size(memory_cap)
+            .memories(1)
+            .tables(1)
+            .table_elements(preflight::MAX_TABLE_ENTRIES as usize)
+            .instances(1)
+            .build();
+        let mut store = Store::new(
+            &engine,
+            State {
+                limits,
+                env: spec.env.clone(),
+                source,
+                logs,
+                files: Vfs::new(spec.limits.storage, spec.filesystem)?,
+            },
+        );
+        store.limiter(|s| &mut s.limits);
+        let instance = link(&engine)?
+            .instantiate_and_start(&mut store, &module)
+            .map_err(|err| {
+                use wasmi::errors::{ErrorKind, InstantiationError, MemoryError, TableError};
+                let code = match err.kind() {
+                    ErrorKind::Memory(memory)
+                    | ErrorKind::Instantiation(InstantiationError::FailedToInstantiateMemory(
+                        memory,
+                    )) if matches!(
+                        memory,
+                        MemoryError::OutOfSystemMemory
+                            | MemoryError::ResourceLimiterDeniedAllocation
+                            | MemoryError::MinimumSizeOverflow
+                    ) =>
+                    {
+                        "E_MEMORY"
+                    }
+                    ErrorKind::Table(table)
+                    | ErrorKind::Instantiation(InstantiationError::FailedToInstantiateTable(
+                        table,
+                    )) if matches!(
+                        table,
+                        TableError::OutOfSystemMemory
+                            | TableError::ResourceLimiterDeniedAllocation
+                            | TableError::MinimumSizeOverflow
+                    ) =>
+                    {
+                        "E_MEMORY"
+                    }
+                    _ => "E_INSTANTIATE",
+                };
+                Error::new(code, format!("could not instantiate module: {err}"))
+            })?;
+        let memory = instance.get_memory(&store, "memory");
+        if uses_host && memory.is_none() {
+            return Err(Error::new("E_ENTRY", "required memory export missing"));
+        }
+        let start = instance
+            .get_typed_func::<(), ()>(&store, "_start")
+            .map_err(|_| Error::new("E_ENTRY", "could not resolve _start"))?;
+        let quantum = u64::from(spec.limits.cpu) * FUEL_PER_MILLICORE;
+        Ok(Self {
+            name: spec.name.clone(),
+            millicores: spec.limits.cpu,
+            quantum,
+            remaining: spec.fuel,
+            used: 0,
+            credit: 0,
+            next: Some(Continuation::Start(start)),
+            memory,
+            store,
+        })
+    }
+
+    fn turn(&mut self) -> Result<bool> {
+        self.credit = self.credit.saturating_add(self.quantum).min(MAX_TURN_FUEL);
+        loop {
+            let Some(next) = self.next.take() else {
+                return Err(Error::new("E_ENGINE", "missing execution continuation"));
+            };
+            let needed = next.needs();
+            if needed > self.remaining {
+                return Err(Error::new(
+                    "E_FUEL",
+                    "not enough lifetime fuel for the next operation",
+                ));
+            }
+            if needed > MAX_TURN_FUEL {
+                return Err(Error::new(
+                    "E_QUANTUM",
+                    "operation exceeds the maximum fuel in a scheduler turn",
+                ));
+            }
+            if needed > self.credit {
+                self.next = Some(next);
+                return Ok(false);
+            }
+            let fuel = self.credit.min(self.remaining);
+            self.store
+                .set_fuel(fuel)
+                .map_err(|_| Error::new("E_ENGINE", "could not set fuel"))?;
+            let step = match next {
+                Continuation::Start(start) => start.call_resumable(&mut self.store, ()),
+                Continuation::Fuel(wait) => wait.resume(&mut self.store),
+                Continuation::Host(wait, call) => {
+                    self.charge(needed);
+                    self.store
+                        .set_fuel(fuel - needed)
+                        .map_err(|_| Error::new("E_ENGINE", "could not meter host call"))?;
+                    let memory = self
+                        .memory
+                        .ok_or_else(|| Error::new("E_ENTRY", "required memory export missing"))?;
+                    let result = call.execute(memory, &mut self.store);
+                    wait.resume(&mut self.store, &[Val::I32(result)])
+                }
+            };
+            let left = self
+                .store
+                .get_fuel()
+                .map_err(|_| Error::new("E_ENGINE", "could not read fuel"))?;
+            let interpreter_fuel = self
+                .credit
+                .min(self.remaining)
+                .checked_sub(left)
+                .ok_or_else(|| Error::new("E_ENGINE", "fuel unexpectedly increased"))?;
+            self.charge(interpreter_fuel);
+            match step {
+                Ok(TypedResumableCall::Finished(())) => return Ok(true),
+                Ok(TypedResumableCall::OutOfFuel(wait)) => {
+                    // If the runtime reports an impossible request, fail closed.
+                    if wait.required_fuel() <= left {
+                        return Err(Error::new(
+                            "E_ENGINE",
+                            "interpreter could not progress with reserved fuel",
+                        ));
+                    }
+                    self.next = Some(Continuation::Fuel(wait));
+                }
+                Ok(TypedResumableCall::HostTrap(wait)) => {
+                    // This marker is produced only by the registered imports.
+                    // Do not resume unexpected host faults.
+                    let Some(call) = wait.host_error().downcast_ref::<Call>().copied() else {
+                        return Err(Error::new("E_ENGINE", "unexpected host fault"));
+                    };
+                    self.next = Some(Continuation::Host(wait, call));
+                }
+                Err(err) => {
+                    let code = match err.as_trap_code() {
+                        Some(TrapCode::OutOfFuel) => "E_FUEL",
+                        Some(TrapCode::GrowthOperationLimited) => "E_MEMORY",
+                        _ => "E_TRAP",
+                    };
+                    return Err(Error::new(code, format!("guest trapped: {err}")));
+                }
+            }
+        }
+    }
+
+    fn charge(&mut self, used: u64) {
+        self.credit -= used;
+        self.remaining -= used;
+        self.used += used;
+    }
+
+    fn finish(self, error: Option<Error>) -> Report {
+        let Self {
+            name,
+            used,
+            next,
+            store,
+            ..
+        } = self;
+        // Drop resumable stack before the store, then release all guest state
+        // except the bounded log before the lifecycle callback runs.
+        drop(next);
+        let State { logs, .. } = store.into_data();
+        let logs = match String::from_utf8(logs) {
+            Ok(s) => s,
+            Err(e) => String::from_utf8_lossy(e.as_bytes()).into_owned(),
+        };
+        Report {
+            name,
+            fuel_used: used,
+            logs,
+            error,
+        }
+    }
+}
+
+struct Scheduled {
+    machine: Machine,
+    grant_at: Instant,
+    stop_at: Instant,
+}
+
+impl Scheduled {
+    fn next_visit(&self) -> Instant {
+        self.grant_at.min(self.stop_at)
+    }
+}
+
+/// Run in a single thread, granting fuel to eligible boxes in queue order.
+pub(crate) fn schedule(
+    jobs: Vec<Machine>,
+    mut stop: impl FnMut(&str, u64) -> bool,
+    mut finish: impl FnMut(&Report),
+) -> Vec<Report> {
+    let first = Instant::now();
+    let mut queue: VecDeque<_> = jobs
+        .into_iter()
+        .map(|machine| Scheduled {
+            machine,
+            grant_at: first,
+            stop_at: first,
+        })
+        .collect();
+    let mut results = Vec::with_capacity(queue.len());
+    while !queue.is_empty() {
+        for _ in 0..queue.len() {
+            let Some(mut next) = queue.pop_front() else {
+                break;
+            };
+            let now = Instant::now();
+            if now < next.next_visit() {
+                queue.push_back(next);
+                continue;
+            }
+            let machine = &mut next.machine;
+            if !stop(&machine.name, machine.used) {
+                next.stop_at = now + STOP_PROBE_INTERVAL;
+                if Instant::now() < next.grant_at {
+                    queue.push_back(next);
+                    continue;
+                }
+                let started = Instant::now();
+                let step = machine.turn();
+                let delay = (started.elapsed().saturating_mul(1000) / machine.millicores)
+                    .max(GRANT_INTERVAL);
+                let error = match step {
+                    Ok(false) => {
+                        // No catch-up turns. Starting another box does not reset this
+                        // box's own backoff, so slow peers do not monopolize the queue.
+                        next.grant_at = started + delay;
+                        queue.push_back(next);
+                        continue;
+                    }
+                    Ok(true) => None,
+                    Err(error) => Some(error),
+                };
+                let report = next.machine.finish(error);
+                finish(&report);
+                results.push(report);
+            } else {
+                let report = next.machine.finish(Some(Error::new(
+                    "E_STOPPED",
+                    "stopped between scheduler turns",
+                )));
+                finish(&report);
+                results.push(report);
+            }
+        }
+        if let Some(deadline) = queue.iter().map(Scheduled::next_visit).min() {
+            let delay = deadline.saturating_duration_since(Instant::now());
+            if !delay.is_zero() {
+                thread::sleep(delay);
+            }
+        }
+    }
+    results
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Limits, Runtime};
+    use std::cell::Cell;
+
+    fn spec(fuel: u64) -> Spec {
+        Spec {
+            name: "test".into(),
+            entry: std::env::current_dir().unwrap().join("test.wasm"),
+            runtime: Runtime::Wasm,
+            limits: Limits {
+                cpu: 1,
+                ..Limits::default()
+            },
+            fuel,
+            env: BTreeMap::new(),
+            filesystem: false,
+        }
+    }
+
+    const LOG: &str = r#"(module
+        (import "toyboxes" "log" (func $log (param i32 i32) (result i32)))
+        (memory (export "memory") 1)
+        (data (i32.const 0) "A")
+        (func (export "_start")
+          i32.const 0 i32.const 8192 call $log
+          i32.const 8192 i32.ne
+          if unreachable end
+        ))"#;
+
+    #[test]
+    fn paused_host_call_charges_and_dispatches_once() {
+        let wasm = wat::parse_str(LOG).unwrap();
+        let machine = Machine::new(&spec(1_000), wasm, Vec::new()).unwrap();
+        let turns = Cell::new(0);
+        let finished = Cell::new(0);
+        let reports = schedule(
+            vec![machine],
+            |_, _| {
+                turns.set(turns.get() + 1);
+                false
+            },
+            |report| {
+                assert!(report.error.is_none());
+                finished.set(finished.get() + 1);
+            },
+        );
+        assert!(turns.get() >= 2);
+        assert_eq!(finished.get(), 1);
+        assert_eq!(reports[0].logs.len(), 8192);
+        assert!(reports[0].logs.starts_with('A'));
+        assert!(reports[0].fuel_used >= 576);
+    }
+
+    #[test]
+    fn insufficient_host_fuel_does_not_mutate_log() {
+        let wasm = wat::parse_str(LOG).unwrap();
+        let machine = Machine::new(&spec(100), wasm, Vec::new()).unwrap();
+        let reports = schedule(vec![machine], |_, _| false, |_| {});
+        assert_eq!(reports[0].error.as_ref().unwrap().code, "E_FUEL");
+        assert!(reports[0].logs.is_empty());
+        assert!(reports[0].fuel_used <= 100);
+    }
+
+    #[test]
+    fn start_section_rejected_before_any_guest_code() {
+        let wasm =
+            wat::parse_str(r#"(module (func $init) (start $init) (func (export "_start")))"#)
+                .unwrap();
+        match Machine::new(&spec(1_000), wasm, Vec::new()) {
+            Ok(_) => panic!("unexpectedly admitted a Wasm start section"),
+            Err(e) => assert_eq!(e.code, "E_MODULE"),
+        }
+    }
+
+    #[test]
+    fn invalid_spans_and_short_dest_are_rejected_without_writes() {
+        let mut guest = [0; 16];
+        assert_eq!(
+            copy_to_guest(&mut guest, b"abc", -1, 3, TRANSFER_CAP),
+            BAD_ARG
+        );
+        assert_eq!(
+            copy_to_guest(&mut guest, b"abc", 15, 2, TRANSFER_CAP),
+            BAD_ARG
+        );
+        assert_eq!(
+            copy_to_guest(&mut guest, b"abc", 2, 2, TRANSFER_CAP),
+            NO_CAPACITY
+        );
+        assert_eq!(copy_to_guest(&mut guest, b"abc", 0, 0, TRANSFER_CAP), 3);
+        assert_eq!(guest, [0; 16]);
+    }
+}

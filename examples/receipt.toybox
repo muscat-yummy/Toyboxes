@@ -1,0 +1,8 @@
+entry = "receipt.wasm"
+runtime = "wasm"
+filesystem = "private"
+storage = "4KiB"
+network = "deny"
+
+[env]
+BATCH = "batch-042"

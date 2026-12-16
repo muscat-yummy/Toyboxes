@@ -1,0 +1,28 @@
+# ToyBoxes
+
+> Local Rust sandbox for interpreted WebAssembly and a restricted Python guest.
+> Alpha. No host mounts, native fallback, WASI, networking, daemon or JIT.
+> CPU shares pace fuel; memory reservations do not cap whole-process RSS.
+
+## Run and embed
+
+- [README](README.md): install and first guest.
+- [日本語](docs/quickstart.ja.md): インストールと実行例。
+- [CLI](docs/cli.md): .toybox TOML, --json, lifecycle and errors.
+- [Schema](schema/toybox.schema.json): JSON Schema for parsed TOML.
+- [SDK](docs/sdk.md): Session and Managed.
+- [Examples](examples): Wasm, Python and host code.
+- [Combined reference](llms-full.txt): README, CLI and Rust SDK.
+
+## Review and develop
+
+- [AGENTS](AGENTS.md): source ownership and verification.
+- [Security](SECURITY.md): threat model and operator assumptions.
+- [Architecture](docs/architecture.md): design and state.
+- [Engine](docs/engine.md): guest ABI, scheduler and fuel.
+- [Isolation](docs/isolation.md): reservations, private files, permissions.
+- [Language support](docs/languages.md): PocketPy and alternatives.
+- [Audit](docs/audit.md): checks and unverified targets.
+- [Measurements](docs/benchmarks.md): scope and reproducibility.
+- [Roadmap](ROADMAP.md): pending capabilities.
+- [Licenses](THIRD_PARTY.md): third-party terms.

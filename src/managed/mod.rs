@@ -1,0 +1,281 @@
+//! Local foreground jobs. Per-job leases outlive short catalog transactions.
+mod catalog;
+use super::*;
+use crate::session::machine;
+use catalog::{Catalog, MAX_LOG, State, busy, discard, write_atomic};
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+/// A local pool shared by cooperating processes. Use an operator-owned
+/// directory on a filesystem with working file locks and atomic rename.
+#[derive(Debug, Clone)]
+pub struct Managed {
+    home: PathBuf,
+}
+
+struct Batch {
+    specs: Vec<Spec>,
+    locks: BTreeMap<String, File>,
+}
+
+fn first(reports: Vec<Report>) -> Result<Report> {
+    reports
+        .into_iter()
+        .next()
+        .ok_or_else(|| Error::new("E_STATE", "scheduler returned no outcome"))
+}
+
+impl Managed {
+    pub fn new(home: PathBuf) -> Self {
+        Self { home }
+    }
+
+    /// Register a configuration snapshot, not the contents of its entry file.
+    pub fn create(&self, spec: Spec) -> Result<()> {
+        spec.validate()?;
+        self.transaction(true, |db| db.insert(spec, false))
+    }
+
+    /// Return a snapshot. Environment values and guest data are omitted.
+    pub fn list(&self) -> Result<Vec<Record>> {
+        self.transaction(false, |db| {
+            db.rows
+                .iter()
+                .map(|row| {
+                    let spec = &row.spec;
+                    let state = if row.active() && self.sidecar(&spec.name, "stop").try_exists()? {
+                        "stopping"
+                    } else {
+                        row.state.label()
+                    };
+                    Ok(Record {
+                        name: spec.name.clone(),
+                        entry: spec.entry.clone(),
+                        runtime: spec.runtime,
+                        limits: spec.limits,
+                        state: state.to_owned(),
+                        fuel_used: row.fuel_used,
+                        error: row.error.clone(),
+                    })
+                })
+                .collect()
+        })
+    }
+    pub fn stats(&self) -> Result<Stats> {
+        self.transaction(false, |db| db.stats())
+    }
+    /// Logs are available after a managed run finishes. Transient runs
+    /// return their report directly and never retain a separate log file.
+    pub fn logs(&self, name: &str) -> Result<String> {
+        self.transaction(false, |db| {
+            let row = db.get(name)?;
+            if !matches!(row.state, State::Stopped | State::Succeeded | State::Failed) {
+                return Ok(String::new());
+            }
+            String::from_utf8(read_capped(&self.sidecar(name, "log"), MAX_LOG)?)
+                .map_err(|_| Error::new("E_STATE", "invalid stored log"))
+        })
+    }
+    pub fn remove(&self, name: &str) -> Result<()> {
+        self.transaction(true, |db| {
+            if db.get(name)?.active() {
+                return Err(busy());
+            }
+            db.rows.retain(|r| r.spec.name != name);
+            Ok(())
+        })
+    }
+
+    /// Request cancellation at a subsequent scheduling boundary. Repeating
+    /// this request on an inactive registration is harmless.
+    pub fn stop(&self, name: &str) -> Result<()> {
+        self.transaction(false, |db| {
+            if db.get(name)?.active() {
+                write_atomic(&self.sidecar(name, "stop"), b"stop")?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Wait for a requested stop, then instantiate a fresh registration.
+    /// A timeout never causes a duplicate instance or a forced process kill.
+    pub fn restart(&self, name: &str) -> Result<Report> {
+        self.transaction(false, |db| {
+            let row = db.get(name)?;
+            if row.transient {
+                return Err(busy());
+            }
+            if row.active() {
+                write_atomic(&self.sidecar(name, "stop"), b"stop")?;
+            }
+            Ok(())
+        })?;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while self.transaction(false, |db| Ok(db.get(name)?.active()))? {
+            if Instant::now() >= deadline {
+                return Err(busy());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        first(self.start(&[name.to_owned()])?)
+    }
+
+    /// Admit an entire batch atomically, load the entries and run them in
+    /// one scheduler until each has finished, stopped or hit its budget.
+    pub fn start(&self, names: &[String]) -> Result<Vec<Report>> {
+        if names.is_empty() {
+            return Err(Error::new("E_CONFIG", "empty batch"));
+        }
+        let batch = self.transaction(true, |db| self.admit(db, names))?;
+        self.execute(batch)
+    }
+
+    /// One-shot execution. In a managed home, reserve capacity under a
+    /// temporary name. A nonexistent home selects independent, stateless
+    /// execution; an inaccessible or damaged pool never falls back.
+    pub fn run(&self, spec: Spec) -> Result<Report> {
+        spec.validate()?;
+        match fs::symlink_metadata(&self.home) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let session = Session::new(spec.limits)?;
+                return first(session.run(&[spec], |_, _| false)?);
+            }
+            Err(e) => return Err(e.into()),
+            Ok(_) => {}
+        }
+        let original = spec.name.clone();
+        let batch = self.transaction(true, |db| {
+            let mut spec = spec;
+            let name = (0..=db.rows.len())
+                .map(|id| format!("transient_{id}"))
+                .find(|n| !db.rows.iter().any(|r| r.spec.name == *n))
+                .ok_or_else(busy)?;
+            spec.name = name.clone();
+            db.insert(spec, true)?;
+            self.admit(db, &[name])
+        })?;
+        let mut report = first(self.execute(batch)?)?;
+        report.name = original;
+        Ok(report)
+    }
+
+    fn admit(&self, db: &mut Catalog, names: &[String]) -> Result<Batch> {
+        let mut specs = Vec::new();
+        for name in names {
+            validate_name(name)?;
+            let row = db.get_mut(name)?;
+            if row.active() {
+                return Err(busy());
+            }
+            row.state = State::Running;
+            row.error = None;
+            row.fuel_used = 0;
+            specs.push(row.spec.clone());
+        }
+        db.stats()?; // reject overcommit before reading any guest files
+        let locks = names
+            .iter()
+            .map(|n| Ok((n.clone(), self.acquire(n)?)))
+            .collect::<Result<_>>()?;
+        Ok(Batch { specs, locks })
+    }
+
+    fn execute(&self, mut batch: Batch) -> Result<Vec<Report>> {
+        let jobs = match batch.specs.iter().map(machine).collect::<Result<Vec<_>>>() {
+            Ok(jobs) => jobs,
+            Err(error) => {
+                // No guest ran. Release all rows, not just the one whose load failed.
+                self.transaction(true, |db| {
+                    for spec in &batch.specs {
+                        self.finish(
+                            db,
+                            &Report {
+                                name: spec.name.clone(),
+                                fuel_used: 0,
+                                logs: String::new(),
+                                error: Some(error.clone()),
+                            },
+                        )?;
+                    }
+                    Ok(())
+                })?;
+                return Err(error);
+            }
+        };
+        let signals: BTreeMap<_, _> = batch
+            .specs
+            .iter()
+            .map(|s| (s.name.clone(), self.sidecar(&s.name, "stop")))
+            .collect();
+        let mut failure = None;
+        let mut signal_error = None;
+        let reports = engine::schedule(
+            jobs,
+            |name, _| {
+                let Some(signal) = signals.get(name) else {
+                    signal_error = Some(Error::new("E_STATE", "unknown guest in scheduler"));
+                    return true;
+                };
+                match signal.try_exists() {
+                    Ok(requested) => requested,
+                    Err(e) => {
+                        signal_error = Some(e.into());
+                        true
+                    }
+                }
+            },
+            |report| {
+                // The scheduler has already dropped the Store. Release the OS
+                // lock while the catalog is still exclusive, avoiding an
+                // observable gap between finishing and a new admission.
+                if let Err(e) = self.transaction(true, |db| {
+                    self.finish(db, report)?;
+                    batch.locks.remove(&report.name);
+                    Ok(())
+                }) {
+                    failure.get_or_insert(e);
+                }
+            },
+        );
+        if let Some(error) = failure.or(signal_error) {
+            return Err(error);
+        }
+        if !batch.locks.is_empty() {
+            return Err(Error::new("E_STATE", "missing guest outcome"));
+        }
+        Ok(reports)
+    }
+
+    fn finish(&self, db: &mut Catalog, report: &Report) -> Result<()> {
+        let name = &report.name;
+        let row = db.get_mut(name)?;
+        if !row.active() {
+            return Err(Error::new("E_STATE", "lost active lease"));
+        }
+        discard(&self.sidecar(name, "stop"))?;
+        if row.transient {
+            db.rows.retain(|r| r.spec.name != *name);
+            return Ok(());
+        }
+        if report.logs.len() > MAX_LOG {
+            return Err(Error::new("E_SIZE", "unexpected log size"));
+        }
+        write_atomic(&self.sidecar(name, "log"), report.logs.as_bytes())?;
+        row.state = match report.error.as_ref().map(|e| e.code.as_str()) {
+            None => State::Succeeded,
+            Some("E_STOPPED") => State::Stopped,
+            Some(_) => State::Failed,
+        };
+        row.fuel_used = report.fuel_used;
+        row.error = report
+            .error
+            .as_ref()
+            .map(|e| Error::new(&e.code, e.message.chars().take(512).collect::<String>()));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,10 @@
+name = "report"
+entry = "main.py"
+runtime = "python"
+memory = "32MiB"
+storage = "32KiB"
+filesystem = "private"
+network = "deny"
+
+[env]
+LIMIT = "34"

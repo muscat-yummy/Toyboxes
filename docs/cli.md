@@ -1,0 +1,180 @@
+# CLI and .toybox reference
+
+## One-shot and managed runs
+
+`toyboxes run FILE` accepts a `.wasm`, `.py` or `.toybox`. If the state
+directory does not exist, it runs without writing state, with a separate
+pool for that invocation. If the directory exists, the job must fit the
+initialized pool. It occupies a temporary slot while active and keeps no
+log file afterwards. Damaged state never selects an unrestricted fallback.
+
+The CLI uses `TOYBOXES_HOME`, or `.toyboxes` relative to the working
+directory. Use one **trusted, private, local directory** per pool. All
+cooperating clients must use that same location. The filesystem must support
+exclusive file locks and replacement by rename. On Unix, do not grant
+group or other users write access to the state directory. The operator controls
+configuration files, their directory trees, guest input paths and state.
+Do not treat an untrusted checkout as a safe working directory or accept
+arbitrary manifests as guest data.
+
+| Command | Effect |
+| --- | --- |
+| `init [--memory 128MiB] [--storage 8MiB] [--cpu 1core]` | Use a new or empty dedicated directory. Existing pools are never overwritten. CPU capacity is 1 to 64000 millicores. |
+| `check-config FILE.toybox` | Check settings and entry file metadata only. No module validation, code execution or state access. |
+| `create FILE.toybox` | Save a validated settings snapshot and absolute entry path. Does not copy or compile the guest. |
+| `start NAME [NAME...]` | Admit all listed guests as one batch and run them in the foreground. |
+| `stop NAME` | Request cancellation at a scheduler boundary. No effect if registered but inactive. |
+| `restart NAME` | Request stop if active, wait up to five seconds for release, then start fresh in the foreground. |
+| `list` | Show names, state, reservations and stored fuel totals. No environment values. |
+| `stats` | Show capacity and active reservations. These are not OS measurements. |
+| `logs NAME` | Print the last available managed log after completion, failure or stop. No live tail. |
+| `remove NAME` | Delete the inactive registration and its log. Leaves source files and pool intact. |
+| `run FILE [--memory SIZE] [--storage SIZE] [--cpu SHARE] [--fuel N]` | Execute once. Explicit flags override validated manifest values or direct-run defaults. |
+| `--help`, `--version` | Print the command summary or package version. |
+
+Use `toyboxes` before each command. Flags take separate values. Add
+`--json` once for machine-readable output. No background daemon is started.
+
+Example from the repository root in a fresh, writable working directory:
+
+```sh
+toyboxes check-config examples/receipt.toybox
+toyboxes init --memory 256MiB --cpu 0.5core
+toyboxes create examples/hello.toybox
+toyboxes create examples/receipt.toybox
+toyboxes start hello receipt
+toyboxes logs receipt
+toyboxes restart hello
+toyboxes list --json
+toyboxes stats
+toyboxes remove receipt
+toyboxes remove hello
+```
+
+The two guests reserve 125 and 250 millicores respectively. The receipt
+guest reads `BATCH` from its manifest, writes `batch.txt` to its private
+filesystem, reads it back and logs `batch-042`. The file does not survive
+the run. To stop a longer job, run `toyboxes stop NAME` in a second terminal.
+
+The catalog accepts up to 64 registrations including running transient jobs,
+with a 64 KiB limit per serialized spec. A registration must fit the pool
+alone; only active guests reserve capacity. A batch rejected at admission
+does not run any of its guests. After execution begins, one trap need not
+stop peers. At the next start ToyBoxes reads the guest file again, using
+the registered settings. To change those settings, remove the inactive
+registration and create it again. Save any wanted logs first.
+
+States: `created`, `running`, `stopping`, `succeeded`, `failed`, `stopped`,
+`interrupted`. A later catalog operation can recover an interrupted owner
+when its OS lease is free. Re-check `list` after a stop request. Status
+and logs are snapshots, not progress streams.
+
+## Manifest
+
+UTF-8 TOML, at most 32 KiB. Only `entry` is required. For example, next
+to a compatible `main.wasm`:
+
+```toml
+name = "job"
+entry = "main.wasm"
+runtime = "wasm"
+memory = "64MiB"
+cpu = "0.25core"
+storage = "1MiB"
+fuel = 100000000
+filesystem = "private"
+network = "deny"
+restart = "never"
+
+[env]
+BATCH = "batch-042"
+```
+
+Except for `name`, `entry`, `runtime` and `env` this shows guest defaults.
+
+- `name` defaults to the manifest file stem. Use 1–63 ASCII letters,
+  digits, underscores or hyphens; the first character must be alphanumeric.
+- `entry` is a local regular file relative to its manifest. Use forward
+  slashes; no absolute paths, `..` components, drive letters or symlinks.
+  The resolved UTF-8 path must fit 4096 bytes. Direct `run` paths can be
+  absolute. A `.wasm` entry implies `wasm`; `.py` implies `python`.
+  Explicit runtime and extension must agree.
+- `memory` and `storage` take an unsigned integer and one of `B`,
+  `KiB`, `MiB`, `GiB`. No spaces, decimals or redundant leading zeros.
+  Storage may be `0B`. Memory must cover the module, host allowance,
+  Python source when applicable, private storage and minimum page budget.
+  See [the exact calculation](isolation.md). These quotas cannot guarantee
+  a cap on host process RSS.
+- `cpu` accepts `0.001core` through `1core` per guest, with up to three
+  fractional digits. `fuel` is a positive integer budget over one run.
+  A larger CPU share changes fuel delivery, not the lifetime budget.
+  See [scheduling](engine.md) for what counts towards the meter.
+- `filesystem` is `private` (one initially empty, in-memory guest filesystem)
+  or `none` (deny file calls). The full configured storage amount counts
+  against pool capacity even when files are disabled. For no reservation
+  set `storage = "0B"` too. `network` accepts only `deny`, and `restart`
+  only `never`. No TCP, UDP, DNS, cross-guest channel, host mounts or
+  automatic restarts are available. Unsupported values are errors.
+- `env` is an optional table of strings, empty by default. No host
+  environment is inherited. Use at most 64 keys matching
+  `[A-Za-z_][A-Za-z0-9_]{0,63}`, values of at most 4096 UTF-8 bytes
+  without NUL, and 16 KiB total key and value bytes. Managed settings
+  are stored in plaintext and a guest can log its inputs. Do not pass
+  secrets. Put top-level options before `[env]`.
+- Duplicate and unknown fields are errors. For editor tooling, apply the
+  [JSON Schema](../schema/toybox.schema.json) to the parsed TOML object.
+  Runtime validation also checks file metadata, byte sizes and combined
+  limits. The schema alone is insufficient to admit a guest.
+
+## JSON
+
+With `--json` the CLI writes one JSON object to stdout. Logs are embedded
+as data. Success: `{"ok":true,"data":...}`. Failure:
+`{"ok":false,"error":{"code":"...","message":"..."}}`. If a scheduled
+guest fails, `data` also includes the reports and the top-level error is
+the first reported guest failure. Dispatch on `code`, not `message`.
+Exit 0 means success, 2 is `E_USAGE` and 1 is another failure. OS-level
+termination or a broken output stream may prevent a response.
+
+| Command | `data` |
+| --- | --- |
+| `run`, `start`, `restart` | Array of `{name, fuel_used, logs, error}`. Error is null or `{code,message}`. Match by name, not order. |
+| `create`, `stop`, `remove` | `{action,name}` |
+| `init` | `{memory,storage,cpu}` in bytes, bytes and millicores |
+| `stats` | `{capacity,used,running}`; both capacity and used have the init shape |
+| `list` | Array of `{name,entry,runtime,limits,state,fuel_used,error}` |
+| `check-config`, `logs`, `--help`, `--version` | String |
+
+The log limit is 64 KiB of guest bytes before lossy UTF-8 conversion.
+Human output escapes control characters except newline and tab. Treat
+decoded strings as untrusted, including in AI tools. Do not execute them
+or interpolate them into a shell.
+
+## Error codes and troubleshooting
+
+| Code | What to check |
+| --- | --- |
+| `E_USAGE` | Missing, repeated or unknown argument. Run `toyboxes --help`. |
+| `E_CONFIG` | TOML syntax, field types, policy values, paths, units or combined guest limits. |
+| `E_NAME` | Sandbox name format, including a default name derived from the filename. |
+| `E_IO` | Input or state permissions, supported local locking, symlinks, or a changed file. |
+| `E_SIZE` | File, module, source, registration or catalog size. |
+| `E_NOT_FOUND` | Missing pool, registration or private file. Check the current home. |
+| `E_EXISTS` | Already initialized or registered. Inspect `list` before changing anything. |
+| `E_BUSY` | Active job, conflicting request or lock timeout. Check `list` and `stats`. |
+| `E_STATE` | Invalid catalog or internal state. Preserve the home for diagnosis; do not edit it in place. |
+| `E_POOL` | Requested reservations exceed available capacity. Check all three dimensions. |
+| `E_MEMORY` | Guest allocation or host buffer failed. Check memory headroom and linear-memory cap. |
+| `E_PYTHON_RUNTIME` | Missing or unusable guest runtime. See [Python options](languages.md). |
+| `E_SOURCE` | Python input must be UTF-8 without NUL. |
+| `E_MODULE` | Unsupported or invalid Wasm, including forbidden features. |
+| `E_IMPORT` | Unknown guest import, namespace, count or function signature. |
+| `E_ENTRY` | Missing or invalid `_start` or required exported `memory`. |
+| `E_INSTANTIATE` | Instantiation failed; check initial memory, table and data requirements. |
+| `E_FUEL` | Lifetime budget ran out. Review guest work before changing the budget. |
+| `E_QUANTUM` | A single operation requires more than the maximum turn budget. |
+| `E_TRAP` | Guest trapped. Review the corresponding report and logs. |
+| `E_STOPPED` | Scheduler cancelled the guest. Check stop requests and home access. |
+| `E_INTERRUPTED` | Execution owner exited before reporting. Inspect status before restarting. |
+| `E_ENGINE` | Interpreter or scheduling invariant failed. Preserve a minimal reproduction. |
+| `E_DENIED`, `E_PATH`, `E_QUOTA` | SDK private-file denial, invalid path or quota. Guest calls receive [numeric ABI results](engine.md). |

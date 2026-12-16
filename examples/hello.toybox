@@ -1,0 +1,9 @@
+name = "hello"
+entry = "hello.wasm"
+memory = "8MiB"
+cpu = "0.125core"
+fuel = 100000
+storage = "32KiB"
+network = "deny"
+restart = "never"
+filesystem = "none"

@@ -1,0 +1,33 @@
+[workspace]
+members = ["."]
+resolver = "3"
+
+[package]
+name = "toyboxes"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+description = "Unprivileged, fuel-metered WebAssembly sandboxes with a shared resource pool"
+repository = "https://github.com/muscat-yummy/Toyboxes"
+readme = "README.md"
+
+[features]
+default = ["embedded-python"]
+embedded-python = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = { version = "1", default-features = false, features = ["std", "serde", "parse"] }
+wasmi = { version = "=2.0.6", default-features = false, features = ["stable", "std", "validate", "auto-dispatch"] }
+wasmparser = { version = "=0.228.0", default-features = false }
+
+[dev-dependencies]
+wat = "1"
+
+[profile.release]
+strip = "symbols"
+lto = "thin"
+codegen-units = 1
+opt-level = "s"

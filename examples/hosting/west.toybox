@@ -1,0 +1,7 @@
+entry = "counter.wasm"
+memory = "8MiB"
+cpu = "0.001core"
+storage = "0B"
+fuel = 200000000
+filesystem = "none"
+network = "deny"
