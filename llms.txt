@@ -24,6 +24,7 @@
 - [Isolation](docs/isolation.md): reservations, private files, permissions.
 - [Language support](docs/languages.md): PocketPy and alternatives.
 - [Python compatibility gates](docs/python-acceptance.md): offline tests that separate PocketPy, CPython and Discord support.
+- [CPython WASI measurement](docs/cpython-measurement.md): measured stock-source module and admission decision.
 - [Portable archive guide](docs/install.md): verified binary extraction and use without build tools.
 - [Archive review](docs/distribution-review.md): artifact validation and platform scope.
 - [Static musl probe](docs/static-linux.md): build and ELF inspection, not a supported artifact target.

@@ -33,9 +33,10 @@ existing TCP connection nor a larger memory setting changes that ABI.
    code, 1 MiB data, 4,096 types/functions, 32 imports, 4,096 table slots,
    65,536 local slots across the module, 4,096 per function, and 64 KiB per body.
    Check memory and entry point declarations, and verify the decoder
-   and interpreter support every required core Wasm feature. The stock
-   CPython module's exact counts have not yet been measured here. Report
-   rejection under the normal profile before changing anything.
+   and interpreter support every required core Wasm feature. The
+   [measured stock CPython 3.14.2 build](cpython-measurement.md) fails
+   the baseline size and shape gates. Report rejection for any new
+   candidate under the normal profile before changing anything.
 2. **Boot a separate opt-in profile.** Add only the typed calls needed
    for a boot with fixed test arguments (`-I -S -c`), bounded output and a
    read-only stdlib in an isolated store. Reject other requests. Do not
