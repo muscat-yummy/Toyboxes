@@ -1,5 +1,8 @@
 # ToyBoxes の使い方
 
+[実測・未検証の一覧](acceptance.md)に、配布ZIPとホスト別の確認結果があります。
+Altare実機、CPython互換、Discordボットの動作は確認できていません。
+
 ## ZIP から実行する
 
 対応するバイナリ ZIP がある場合は、Rust・Cargo・ホストの Python を入れずに使えます。

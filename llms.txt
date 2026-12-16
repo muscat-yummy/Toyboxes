@@ -6,6 +6,8 @@
 
 ## Run and embed
 
+- [Alpha acceptance map](docs/acceptance.md): supported targets, verification evidence, gaps and the next release gate.
+
 - [README](README.md): install and first guest.
 - [日本語](docs/quickstart.ja.md): インストールと実行例。
 - [CLI](docs/cli.md): .toybox TOML, --json, lifecycle and errors.

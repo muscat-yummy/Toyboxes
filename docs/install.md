@@ -3,7 +3,11 @@
 Use a ToyBoxes binary archive if one is available for your platform.
 Running the CLI and its included guests does not require Cargo, Rust,
 host Python, a service, an administrator account, or an internet
-connection. A compatible OS and its normal system libraries are required.
+connection. A compatible OS is required. The dynamic archives depend on
+system libraries; the static Slim archive does not need a shared C runtime.
+Use the [acceptance map](acceptance.md#verified-checkpoints) to find the
+specific hosted workflow results. Workflow artifacts are time-limited and
+are not signed releases.
 
 ## Choose an archive
 
@@ -20,14 +24,13 @@ Both include the same local examples. The slim binary does not execute
 Python without an explicitly configured compatible Wasm interpreter.
 System requirements are those of the native binary that the release
 workflow built and tested, not the minimum OS a Rust target might support.
-Consult the build verification for the exact artifact. Linux expects the
-standard glibc loader; an old glibc can still fail with a missing symbol.
-The static musl archive does not require an ELF interpreter or shared
-libraries. It still needs a compatible x86-64 Linux kernel and permission
-to execute, and managed commands need a writable filesystem with working
-locks. Header inspection and a local smoke test do not establish support
-for Alpine, an older kernel, or a hosting provider. Check the verification
-record for the exact artifact.
+The GNU Linux archive expects the standard glibc loader; an older glibc
+can still fail with a missing symbol. The static musl archive does not
+need an ELF interpreter or shared libraries. It still needs a compatible
+x86-64 Linux kernel and permission to execute, and managed commands need
+writable storage with working locks. The exact static ZIP ran in
+[Alpine 3.23.8 userspace](alpine-review.md) on the test host's Linux kernel;
+older kernels and hosting providers remain unverified.
 
 macOS `PACKAGE.json` records the minimum deployment version encoded in
 the binary, not evidence of a test on that version.

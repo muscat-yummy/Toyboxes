@@ -2,12 +2,10 @@
 
 This branch is an alpha for controlled local workloads. It is not a
 production-isolation certification. A roadmap item is not a supported option.
-Consult [the CLI](docs/cli.md), [security model](SECURITY.md) and
-[verification matrix](docs/audit.md) for current behavior.
-
-The [connected SDK branch](docs/connected.md) tests the first part of gate 2:
-operator-supplied endpoints, not a network setting in ordinary manifests.
-The following inventory describes the original alpha.
+Consult [the alpha acceptance map](docs/acceptance.md), [the CLI](docs/cli.md)
+and the [security model](SECURITY.md) for current behavior. The
+[optional connected SDK](docs/connected.md) covers operator-supplied
+endpoints, not a network setting in ordinary manifests.
 
 ## Included in the alpha
 
@@ -17,7 +15,8 @@ The following inventory describes the original alpha.
 - **Pools and lifecycle:** admission before guest load, in-memory embedding,
   persistent local registrations, cross-process reservation locks and recovery.
 - **Permissions:** private, temporary regular files; explicit environment;
-  bounded logs. Host paths, network and cross-guest IPC are denied to guests.
+  bounded logs. No host mounts, guest IPC or ambient networking. Explicit
+  preconnected endpoints are limited to the optional Rust SDK feature.
 - **Language:** an optional bundled PocketPy Wasm guest with a reproducible
   source recipe. This is a Python subset, not a drop-in CPython runtime.
 - **Packaging:** Rust library and CLI, TOML manifests, JSON results, examples,
@@ -28,17 +27,18 @@ The following inventory describes the original alpha.
 1. **Provider and platform validation.** Run the [two-job acceptance
    procedure](docs/hosting.md) on dedicated restricted hosts. Record startup,
    peak whole-application memory, sustained CPU, explicit stop and abrupt
-   restart. Extend the [initial alpha CI results](docs/audit.md) to the
-   connected SDK on Windows, macOS and Linux. Test extracted [native CLI
-   archives](docs/install.md) without build tools and evaluate the
-   [static Linux slim artifact](docs/static-linux.md) using its
-   [separate host acceptance](docs/static-host-acceptance.md).
-   Type-checking is not execution.
-2. **Explicit network capabilities.** Begin with operator-supplied connected
-   endpoints, not arbitrary guest-selected hosts. Bound bytes, calls, socket
-   buffers and pending work. Nonblocking I/O, cancellation and per-peer policy
-   must be independently verified. Keep hostname resolution, DNS changes,
-   TLS, UDP and inter-box channels separate decisions; do not enable ambient
+   restart. [Hosted native CI](docs/acceptance.md#verified-checkpoints) has
+   exercised the connected SDK and extracted native archives on GNU/Linux,
+   Windows and macOS, and the static Slim ZIP passed the [Alpine userspace
+   test](docs/alpine-review.md). Continue with actual dedicated
+   [host acceptance](docs/static-host-acceptance.md); the hosted results
+   do not establish provider support.
+2. **Explicit network capabilities.** The optional SDK already meters
+   calls and application bytes on dedicated connected sockets. Do not
+   treat that as a bound on OS queues or all remote effects. Evaluate any
+   next protocol or broker against its own pending work, authentication
+   and cancellation limits. Keep arbitrary destinations, DNS, TLS grants
+   and inter-box channels separate decisions; do not enable ambient
    sockets to satisfy a compatibility test.
 3. **Isolation and storage hardening.** Profile compilation resources and large
    concurrent batches, track memory retained outside stores, and minimize
