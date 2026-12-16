@@ -186,21 +186,7 @@ impl Managed {
         let jobs = match machines(&batch.specs) {
             Ok(jobs) => jobs,
             Err(error) => {
-                // No guest ran. Release all rows, not just the one whose load failed.
-                self.transaction(true, |db| {
-                    for spec in &batch.specs {
-                        self.finish(
-                            db,
-                            &Report {
-                                name: spec.name.clone(),
-                                fuel_used: 0,
-                                logs: String::new(),
-                                error: Some(error.clone()),
-                            },
-                        )?;
-                    }
-                    Ok(())
-                })?;
+                self.finish_load_failure(&mut batch, &error)?;
                 return Err(error);
             }
         };
@@ -241,6 +227,30 @@ impl Managed {
             return Err(Error::new("E_STATE", "missing guest outcome"));
         }
         Ok(reports)
+    }
+
+    /// No guest ran. Publish all terminal rows together, then release
+    /// their leases before another client can observe the committed rows.
+    fn finish_load_failure(&self, batch: &mut Batch, error: &Error) -> Result<()> {
+        let Batch { specs, locks } = batch;
+        self.transaction_after(
+            true,
+            |db| {
+                for spec in specs.iter() {
+                    self.finish(
+                        db,
+                        &Report {
+                            name: spec.name.clone(),
+                            fuel_used: 0,
+                            logs: String::new(),
+                            error: Some(error.clone()),
+                        },
+                    )?;
+                }
+                Ok(())
+            },
+            |_| locks.clear(),
+        )
     }
 
     /// The scheduler already dropped these Stores. Settle the records

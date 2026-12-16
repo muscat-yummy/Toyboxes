@@ -235,6 +235,17 @@ fn transaction_callback_runs_only_after_persisted_commit() {
         |_| {
             let saved: Catalog = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
             assert_eq!(saved.get("hello").unwrap().state.label(), "created");
+            // A separately opened handle cannot acquire the catalog guard
+            // even though the new bytes are already visible on disk.
+            let other_guard = File::options()
+                .read(true)
+                .write(true)
+                .open(m.home.join("pool.lock"))
+                .unwrap();
+            assert!(matches!(
+                other_guard.try_lock(),
+                Err(TryLockError::WouldBlock)
+            ));
             callbacks.set(callbacks.get() + 1);
         },
     )
@@ -338,5 +349,103 @@ fn failed_round_commit_keeps_each_execution_lease_until_owner_exits() {
         assert_eq!(recovered.state, "interrupted");
         assert_eq!(recovered.error.unwrap().code, "E_INTERRUPTED");
         assert!(m.logs(name).unwrap().is_empty());
+    }
+}
+
+fn admitted_pair_with_missing_entry(m: &Managed) -> (Batch, [String; 2], Error) {
+    let removed = m.home.parent().unwrap().join("owned-entry.wasm");
+    fs::copy(demo().entry, &removed).unwrap();
+    let names = register_pair(m, Some(removed.clone()));
+    let batch = m.transaction(true, |db| m.admit(db, &names)).unwrap();
+    fs::remove_file(removed).unwrap();
+    // The first entry is still valid. Preparing the batch does not run
+    // either guest before the second entry fails to load.
+    let Err(error) = machines(&batch.specs) else {
+        panic!("expected preparation to fail after an entry was removed");
+    };
+    assert_eq!(error.code, "E_IO");
+    (batch, names, error)
+}
+
+#[test]
+fn settled_load_failure_releases_leases_before_the_batch_owner_is_dropped() {
+    let capacity = pair_cap(demo().limits);
+    let home = Home::with_capacity(capacity);
+    let m = &home.0;
+    let (mut batch, names, error) = admitted_pair_with_missing_entry(m);
+    assert_eq!(m.stats().unwrap().used, capacity);
+    for name in &names {
+        assert!(matches!(
+            lease_file(m, name).try_lock(),
+            Err(TryLockError::WouldBlock)
+        ));
+    }
+
+    m.finish_load_failure(&mut batch, &error).unwrap();
+
+    let saved: Catalog =
+        serde_json::from_slice(&fs::read(m.home.join("pool.json")).unwrap()).unwrap();
+    assert_eq!(saved.stats().unwrap().running, 0);
+    assert_eq!(
+        saved.stats().unwrap().used,
+        Limits {
+            memory: 0,
+            storage: 0,
+            cpu: 0,
+        }
+    );
+    // The owner is intentionally still in scope. Observe the committed rows
+    // and check independent OS locks, not just the catalog's counters.
+    for name in &names {
+        let row = saved.get(name).unwrap();
+        assert_eq!(row.state.label(), "failed");
+        assert_eq!(row.fuel_used, 0);
+        assert_eq!(row.error.as_ref(), Some(&error));
+        assert!(lease_file(m, name).try_lock().is_ok());
+        assert!(m.logs(name).unwrap().is_empty());
+    }
+    assert!(batch.locks.is_empty());
+}
+
+#[test]
+fn load_failure_commit_error_keeps_leases_until_owner_drop_and_recovery() {
+    let capacity = pair_cap(demo().limits);
+    let home = Home::with_capacity(capacity);
+    let m = &home.0;
+    let (mut batch, names, load_error) = admitted_pair_with_missing_entry(m);
+    let path = m.home.join("pool.json");
+    let original = fs::read(&path).unwrap();
+    let pending = m.home.join("pool.pending");
+    // A directory in the private atomic-write slot forces local commit I/O
+    // failure; the catalog cannot persist any of the terminal rows.
+    fs::create_dir(&pending).unwrap();
+    let commit_error = m.finish_load_failure(&mut batch, &load_error).unwrap_err();
+    assert_eq!(commit_error.code, "E_IO");
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(m.stats().unwrap().used, capacity);
+    assert_eq!(batch.locks.len(), names.len());
+    for name in &names {
+        let row = record(m, name);
+        assert_eq!(row.state, "running");
+        assert_eq!(row.fuel_used, 0);
+        assert!(row.error.is_none());
+        assert!(m.logs(name).unwrap().is_empty());
+        assert!(matches!(
+            lease_file(m, name).try_lock(),
+            Err(TryLockError::WouldBlock)
+        ));
+    }
+
+    fs::remove_dir(pending).unwrap();
+    drop(batch);
+    // Cooperating clients recover the still-active catalog after owner exit.
+    assert_eq!(m.stats().unwrap().running, 0);
+    for name in &names {
+        let row = record(m, name);
+        assert_eq!(row.state, "interrupted");
+        assert_eq!(row.fuel_used, 0);
+        assert_eq!(row.error.unwrap().code, "E_INTERRUPTED");
+        assert!(m.logs(name).unwrap().is_empty());
+        assert!(lease_file(m, name).try_lock().is_ok());
     }
 }

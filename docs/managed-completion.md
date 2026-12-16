@@ -50,6 +50,15 @@ recovery. No multi-file atomicity, power-loss guarantee or host
 throughput claim is introduced. A failed settlement can also leave an active
 row without its old stop marker; the marker is not a durable stop receipt.
 
+The pre-scheduler failure path is all-or-nothing: when any job cannot
+be prepared, no guest executes. If the failed rows commit, they show
+zero fuel and no output, and the associated locks are released before
+the catalog is unlocked. If that commit fails, it does not release
+those locks; after the foreground owner exits, a later operation uses
+the ordinary interrupted-owner recovery path. This does not change
+which preparation or settlement error the caller receives, or make the
+catalog and sidecar files one atomic transaction.
+
 Inspect known finite output, fuel/lease equality and independent stop
 and owner-exit tests before interpreting benchmarks. Compare exact
 unchanged fixtures and binary hashes. A dense-catalog CPU win must exceed

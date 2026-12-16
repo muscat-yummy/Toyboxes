@@ -130,3 +130,9 @@ The local example returned exact summaries in four cases, including 4,096 bytes 
 
 2026-12-16T13:27:18+09:00 | Astra 1 (Lead), Astra 5 (CLI), Astra 6 (QA) | CONDITION AND LOCAL TEST
 The hosted CLI archives and the SDK unit checks did not exercise the whole new report command. Add one native test to the existing OS matrix, not another product feature. The exact Linux executable wrote the shipped summary in a Unicode path with spaces. A second call with different valid input refused to replace the original and left no extra state. Windows and macOS require the exact upcoming hosted step; local Linux success is not evidence about them.
+
+2026-12-16T14:23:02+09:00 | Astra 3 (Isolation), Astra 2 (Engine), Astra 1 (Lead) | OBJECTION AND DECISION
+A preparation error used a separate settlement path: it committed failed rows, then dropped leases outside the catalog guard. Match normal completion ordering without changing the all-or-nothing failure path. Use the existing after-commit callback rather than the row-partial scheduler helper. This is an ordering correction, not a concurrent-failure frequency or latency claim.
+
+2026-12-16T14:23:02+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
+A missing second fixture produced no guest output and zero fuel. On successful settlement, both failed rows were committed and their execution locks were available while the original Batch was retained. A separate local commit I/O error left the active rows and locks unchanged until owner drop; ordinary recovery then reclaimed them. The existing callback test checks it observes committed state while the guard is still held.
