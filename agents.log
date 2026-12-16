@@ -148,3 +148,9 @@ Add an offline doctor command for runtime selection and pool presence. An absolu
 
 2026-12-16T20:04:34+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
 All three diagnostic test groups passed on Linux with both the default interpreter and Slim. Missing state was not created; an owned locked pool and malformed catalog remained unchanged; the JSON and terminal response did not disclose registered names, paths, or values. No host or guest-run readiness claim.
+
+2026-12-16T20:20:00+09:00 | Astra 5 (CLI), Astra 4 (Languages), Astra 1 (Lead) | CONDITION AND DECISION
+The manifest checker already exists. Add an opt-in details view of its effective logical settings instead of a second parser or a new admission dry run. Keep the old string and output only the runtime label, configured values and environment entry count. No paths, names, environment values, state inspection, guest read or runtime verification. Regenerate the offline guide with the source documentation.
+
+2026-12-16T20:20:00+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
+On Linux, the three details tests pass in both builds, plus nine existing CLI tests in the default build. Non-executable regular fixture files can report settings without verifying the runtime. Older text/JSON and errors match, bad flags have no partial data, and the fixtures/home remain unchanged. This is a parser and metadata check, not an executable or provider compatibility check.

@@ -21,7 +21,7 @@ arbitrary manifests as guest data.
 | --- | --- |
 | `init [--memory 128MiB] [--storage 8MiB] [--cpu 1core]` | Use a new or empty dedicated directory. Existing pools are never overwritten. CPU capacity is 1 to 64000 millicores. |
 | `doctor` | Report runtime selection and pool metadata without loading a guest, opening state, or recovering leases. |
-| `check-config FILE.toybox` | Check settings and entry file metadata only. No module validation, code execution or state access. |
+| `check-config FILE.toybox [--details]` | Check settings and entry file metadata without loading a guest or opening state. Add `--details` for the effective settings. |
 | `create FILE.toybox` | Save a validated settings snapshot and absolute entry path. Does not copy or compile the guest. |
 | `start NAME [NAME...]` | Admit all listed guests as one batch and run them in the foreground. |
 | `stop NAME` | Request cancellation at a scheduler boundary. No effect if registered but inactive. |
@@ -160,6 +160,30 @@ Except for `name`, `entry`, `runtime` and `env` this shows guest defaults.
   Runtime validation also checks file metadata, byte sizes and combined
   limits. The schema alone is insufficient to admit a guest.
 
+### Check a manifest without running it
+
+`toyboxes check-config FILE.toybox` reads up to 32 KiB of manifest TOML and
+checks the settings and entry file metadata. Add `--details` after the file
+to see the effective settings, including defaults and an inferred runtime.
+It does not apply `run` flags.
+
+```sh
+toyboxes check-config examples/receipt.toybox --details --json
+```
+
+The report describes the manifest, not current resource use. Memory and
+storage are configured byte budgets; CPU is a requested share in
+millicores. `filesystem = "none"` disables private files but does not
+change the configured storage amount. The report omits the sandbox name,
+paths, and guest logs. For the environment, it reports the key count but
+not the keys or their values.
+
+Checking never reads the guest bytes, verifies a Python runtime, runs code,
+or opens the pool. Success does not establish that the guest can run or
+that a pool has room for it. Use [`doctor`](#read-only-diagnostics) to see
+local runtime selection and pool metadata, or `stats` to inspect a managed
+pool's configured capacity and current reservations.
+
 ## JSON
 
 With `--json` the CLI writes one JSON object to stdout. Logs are embedded
@@ -178,7 +202,27 @@ termination or a broken output stream may prevent a response.
 | `stats` | `{capacity,used,running}`; both capacity and used have the init shape |
 | `doctor` | Versioned, path-free diagnosis; see below. |
 | `list` | Array of `{name,entry,runtime,limits,state,fuel_used,error}` |
-| `check-config`, `logs`, `--help`, `--version` | String |
+| `check-config FILE.toybox --details` | Versioned effective settings; see below. |
+| `check-config FILE.toybox`, `logs`, `--help`, `--version` | String |
+
+### Check-config details JSON v1
+
+`--details` changes only the success payload. Without it, `check-config`
+still returns `Configuration valid; guest not loaded`. Invalid manifests
+use the ordinary error envelope, with no details payload.
+
+| Field in `data` | Type or values |
+| --- | --- |
+| `schema_version` | Integer `1` |
+| `scope` | `manifest_and_entry_metadata` |
+| `runtime_verified` | Boolean `false`; no runtime was loaded or checked |
+| `runtime` | `wasm` or `python` |
+| `limits.memory`, `limits.storage` | Integers in bytes |
+| `limits.cpu` | Integer in millicores |
+| `fuel` | Positive integer lifetime fuel budget, not time |
+| `filesystem` | `private` or `none` |
+| `network`, `restart` | `deny` and `never`, respectively |
+| `env_key_count` | Integer number of manifest environment keys |
 
 ### Doctor JSON v1
 

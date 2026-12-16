@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod doctor;
+mod manifest_details;
 
 use serde::Serialize;
 use std::env;
@@ -13,7 +14,7 @@ ToyBoxes - run a guest locally
 
   toyboxes run FILE [--memory 64MiB] [--storage 1MiB] [--cpu 0.25core] [--fuel N]
   toyboxes init [--memory 128MiB] [--storage 8MiB] [--cpu 1core]
-  toyboxes check-config FILE.toybox  (settings and file path only)
+  toyboxes check-config FILE.toybox [--details]  (settings and entry metadata only)
   toyboxes doctor  (local configuration summary; no guest runs)
   toyboxes create FILE.toybox
   toyboxes start NAME [NAME...]
@@ -39,6 +40,7 @@ enum Output {
     Stats(Stats),
     Reports(Vec<Report>),
     Doctor(doctor::Diagnosis),
+    ManifestDetails(manifest_details::ManifestDetails),
 }
 
 #[derive(Serialize)]
@@ -70,6 +72,7 @@ impl Output {
         match self {
             Self::Text(text) => plain(out, text)?,
             Self::Doctor(diagnosis) => diagnosis.print(out)?,
+            Self::ManifestDetails(details) => details.print(out)?,
             Self::Action { action, name } => writeln!(out, "{action}: {name}")?,
             Self::Pool(limits) => writeln!(
                 out,
@@ -166,6 +169,12 @@ fn execute(args: &[String]) -> Result<Output> {
         ("-V" | "--version", []) => return Ok(Output::Text(env!("CARGO_PKG_VERSION").into())),
         ("doctor", []) => return Ok(Output::Doctor(doctor::Diagnosis::collect())),
         ("doctor", _) => return Err(usage("doctor takes no arguments")),
+        ("check-config", [file, flag]) if flag == "--details" => {
+            let spec = config::load(Path::new(file))?;
+            return Ok(Output::ManifestDetails(
+                manifest_details::ManifestDetails::from_spec(spec),
+            ));
+        }
         ("check-config", [file]) => {
             config::load(Path::new(file))?;
             return Ok(Output::Text("Configuration valid; guest not loaded".into()));
