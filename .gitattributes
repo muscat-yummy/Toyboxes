@@ -10,3 +10,7 @@ runtimes/python/licenses/*.txt text eol=lf
 
 # Preserve digests of upstream static CRT notices.
 toolchain-notices/*.txt text eol=lf
+
+# Preserve exact source hashes in the detached-pack proof workflow.
+/scripts/prepare-windows-detached-pack-review.py text eol=lf
+/scripts/check-windows-detached-pack-review.py text eol=lf

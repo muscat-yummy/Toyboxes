@@ -1,0 +1,84 @@
+{
+    "native_execution": false,
+    "pack": {
+        "artifact_id": 17083402548,
+        "hosted_native_slim_runs": [],
+        "hosted_pack_validation": true,
+        "inner_zip": {
+            "bytes": 413999,
+            "sha256": "3efa5e0ca714d9299453b9ede10b28fa683a614fbfefa353cb375423914526bd"
+        },
+        "job_id": 154069064404,
+        "manifest": {
+            "bytes": 438,
+            "sha256": "120a17a7d4227d857af9329a40207349ae1256bfa4c899be2b4c825c516ae7b2"
+        },
+        "member_index": {
+            "bytes": 1538,
+            "sha256": "67e2156e95252aa27241a97cb31f3f508d8eb2f940a9b906918b99911c3c92bb"
+        },
+        "members": 19,
+        "sidecar": {
+            "bytes": 100,
+            "sha256": "346f7550c26a086106873da55a37ca0cad62724134100529c8c47517d1c6a0d7"
+        },
+        "wrapper": {
+            "bytes": 414451,
+            "sha256": "3f1ec4036536423dacfa2553fea9f47451b1494798f8e8363fa91fb15828f607"
+        }
+    },
+    "run_id": 49983045533,
+    "source_commit": "9ccf4a2c2d19941fb60e67e926baffef5f2c81a8",
+    "staged_files": {
+        "main.py": {
+            "bytes": 425,
+            "sha256": "177b846fb6a638be19fbdc4e85c9b28ccbdc133c3714f7bef627d0e98a706fa5"
+        },
+        "pocketpy.wasm": {
+            "bytes": 370569,
+            "sha256": "f2035cbd670cee38d5d9e85f3606c45ca972acb35233bd6ae90dc67c5a46ff1c"
+        },
+        "report.toybox": {
+            "bytes": 148,
+            "sha256": "6709e1d946ed0c1ee87b11cb352e6525889573d60221b7c0826defba76ba61d9"
+        },
+        "toyboxes.exe": {
+            "bytes": 1584640,
+            "sha256": "43ab3fd2e62cfc7b0d7f451a5caf00f3d3cba4adbcd261d2122078949551f9b4"
+        }
+    },
+    "windows": {
+        "artifact_id": 17084148473,
+        "build": {
+            "bytes": 323,
+            "sha256": "8e60eb4f2c0b38ead0da8734f5a03f1f66f1d77ec63a8e608956bcded9230599"
+        },
+        "executable": {
+            "bytes": 1584640,
+            "sha256": "43ab3fd2e62cfc7b0d7f451a5caf00f3d3cba4adbcd261d2122078949551f9b4"
+        },
+        "hosted_address_space_limit_mib": null,
+        "hosted_native_smoke": "passed",
+        "hosted_preparation_retry_checked": true,
+        "hosted_selective_stop_checked": false,
+        "inner_zip": {
+            "bytes": 3482729,
+            "sha256": "2b8774e9a07bf84db1c7cf9b2c952a4c3d7055a9132e9f6176109fea87029e82"
+        },
+        "job_id": 154071746799,
+        "package": {
+            "bytes": 327,
+            "sha256": "ce64c32e9473b83841a8b49406953ce4d3dbffae2d00bfeaf6e3008ebf67ea51"
+        },
+        "sidecar": {
+            "bytes": 121,
+            "sha256": "fca6a66750fb3d2051bc25e52c2ce9b808e9fe762f79f46def234272579c48c0"
+        },
+        "target": "x86_64-pc-windows-msvc",
+        "variant": "slim",
+        "wrapper": {
+            "bytes": 7337895,
+            "sha256": "78431ae4494d9fd8d238ae4e644c459c93859a2624a379a461c8d3d9e086c2cd"
+        }
+    }
+}

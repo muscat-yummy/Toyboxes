@@ -1,0 +1,141 @@
+name: Exact Windows Slim detached PocketPy review
+on:
+  push:
+    branches: [review/windows-detached-pack-check]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact-windows-detached-pack:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Fetch and verify the two exact official archives
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REPOSITORY -ine 'muscat-yummy/ToyBoxes') { throw 'Wrong repository.' }
+          $source = '9ccf4a2c2d19941fb60e67e926baffef5f2c81a8'
+          $run = 49983045533
+          $scratch = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N')))
+          "DETACHED_REVIEW_SCRATCH=$($scratch.FullName)" >> $env:GITHUB_ENV
+          $pins = @(
+            @{ id = 17084148473; name = 'ToyBoxes-x86_64-pc-windows-msvc'; length = 7337895; sha = '78431ae4494d9fd8d238ae4e644c459c93859a2624a379a461c8d3d9e086c2cd'; file = 'windows.zip' }
+            @{ id = 17083402548; name = 'ToyBoxes-PocketPy-detached-pack'; length = 414451; sha = '3f1ec4036536423dacfa2553fea9f47451b1494798f8e8363fa91fb15828f607'; file = 'pack.zip' }
+          )
+          foreach ($pin in $pins) {
+            $uri = "https://api.github.com/repos/muscat-yummy/ToyBoxes/actions/artifacts/$($pin.id)"
+            $metadata = Invoke-RestMethod -Uri $uri -MaximumRedirection 0 -TimeoutSec 25 -Headers @{
+              Authorization = "Bearer $env:GITHUB_TOKEN"
+              Accept = 'application/vnd.github+json'
+            }
+            $sha = $pin.sha
+            if ($metadata.id -ne $pin.id -or
+                $metadata.name -cne $pin.name -or
+                $metadata.workflow_run.id -ne $run -or
+                $metadata.workflow_run.head_sha -cne $source -or
+                $metadata.expired -ne $false -or
+                ([DateTimeOffset]$metadata.expires_at) -le [DateTimeOffset]::UtcNow -or
+                $metadata.size_in_bytes -ne $pin.length -or
+                $metadata.digest -cne "sha256:$sha") { throw 'Wrong official artifact metadata.' }
+            $wrapper = Join-Path $scratch.FullName $pin.file
+            # Only HTTPS; curl strips Authorization on a hostname change without --location-trusted.
+            curl.exe --disable --fail --silent --show-error --location --max-redirs 4 --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize $pin.length --header "Authorization: Bearer $env:GITHUB_TOKEN" --output $wrapper "$uri/zip"
+            if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $wrapper).Length -ne $pin.length -or
+                (Get-FileHash -LiteralPath $wrapper -Algorithm SHA256).Hash -ine $sha) { throw 'Wrong official artifact bytes.' }
+          }
+      - name: Stage only the selected verified files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $intake = 'scripts/prepare-windows-detached-pack-review.py'
+          if ((Get-FileHash -LiteralPath $intake -Algorithm SHA256).Hash -ine 'a3c75d826099cd952643d8257017f33daa24c36279e04e4db020008e20f461ff') { throw 'Wrong intake script.' }
+          $scratch = $env:DETACHED_REVIEW_SCRATCH
+          $wire = @(python $intake --windows-wrapper (Join-Path $scratch 'windows.zip') --pack-wrapper (Join-Path $scratch 'pack.zip') --output-dir (Join-Path $scratch 'verified'))
+          if ($LASTEXITCODE -ne 0 -or $wire.Count -ne 1) { throw 'Exact archive intake failed.' }
+          $intakeResult = $wire[0] | ConvertFrom-Json
+          if ($intakeResult.source_commit -cne '9ccf4a2c2d19941fb60e67e926baffef5f2c81a8' -or
+              $intakeResult.run_id -ne 49983045533 -or $intakeResult.native_execution -ne $false -or
+              $intakeResult.windows.artifact_id -ne 17084148473 -or $intakeResult.pack.artifact_id -ne 17083402548 -or
+              $intakeResult.staged_files.'toyboxes.exe'.sha256 -cne '43ab3fd2e62cfc7b0d7f451a5caf00f3d3cba4adbcd261d2122078949551f9b4' -or
+              $intakeResult.staged_files.'pocketpy.wasm'.sha256 -cne 'f2035cbd670cee38d5d9e85f3606c45ca972acb35233bd6ae90dc67c5a46ff1c') { throw 'Wrong archive intake receipt.' }
+      - name: Run exactly one native Windows Slim report with the detached guest
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $runner = 'scripts/check-windows-detached-pack-review.py'
+          $runnerSha = '14b265346212c556323f139ad5b0f1d60f377f40dbac68d8e45557e14bd0dddd'
+          if ((Get-FileHash -LiteralPath $runner -Algorithm SHA256).Hash -ine $runnerSha) { throw 'Wrong native check script.' }
+          $scratch = $env:DETACHED_REVIEW_SCRATCH
+          $receipt = Join-Path $scratch 'result.jsonl'
+          $wire = @(python $runner --input-dir (Join-Path $scratch 'verified') --receipt $receipt)
+          $nativeStatus = $LASTEXITCODE
+          if ($nativeStatus -ne 0 -or $wire.Count -ne 1) {
+            # Trace only bounded, allowlisted fields before private scratch is removed.
+            if (Test-Path -LiteralPath $receipt -PathType Leaf) {
+              $item = Get-Item -LiteralPath $receipt -Force
+              if (-not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $item.Length -le 8192) {
+                $failure = Get-Content -LiteralPath $receipt -Tail 1 | ConvertFrom-Json
+                if ($failure.type -ceq 'result') {
+                  $safe = @{
+                    status = if ($failure.status -is [long] -or $failure.status -is [int]) { $failure.status } else { $null }
+                    capture_issue = if ($failure.capture_issue -cmatch '^[a-z_]{1,30}$') { $failure.capture_issue } else { $null }
+                    error_code = if ($failure.error_code -cmatch '^E_[A-Z_]{1,30}$') { $failure.error_code } else { $null }
+                    fuel_used = if (($failure.fuel_used -is [long] -or $failure.fuel_used -is [int]) -and $failure.fuel_used -ge 0 -and $failure.fuel_used -le 100000000) { $failure.fuel_used } else { $null }
+                    inputs_unchanged_no_host_outputs = $failure.inputs_unchanged_no_host_outputs -eq $true
+                    stdout_bytes = if (($failure.stdout_bytes -is [long] -or $failure.stdout_bytes -is [int]) -and $failure.stdout_bytes -ge 0 -and $failure.stdout_bytes -le 65536) { $failure.stdout_bytes } else { $null }
+                    stderr_bytes = if (($failure.stderr_bytes -is [long] -or $failure.stderr_bytes -is [int]) -and $failure.stderr_bytes -ge 0 -and $failure.stderr_bytes -le 65536) { $failure.stderr_bytes } else { $null }
+                    stdout_sha256 = if ($failure.stdout_sha256 -cmatch '^[0-9a-f]{64}$') { $failure.stdout_sha256 } else { $null }
+                    stderr_sha256 = if ($failure.stderr_sha256 -cmatch '^[0-9a-f]{64}$') { $failure.stderr_sha256 } else { $null }
+                  }
+                  $safe | ConvertTo-Json -Compress | Write-Output
+                }
+              }
+            }
+            throw 'Exact Windows native report did not pass.'
+          }
+          $result = $wire[0] | ConvertFrom-Json
+          if ($result.pass -ne $true -or $result.exact_success_stdout -ne $true -or
+              $result.inputs_unchanged_no_host_outputs -ne $true -or $result.fuel_used -ne 15560953 -or
+              $result.logs_sha256 -cne 'c092a4abc86e152ee874c769f43ca6254a6f1d3e77df80b419b604e58fb5140a' -or
+              $result.input_sha256.'toyboxes.exe' -cne '43ab3fd2e62cfc7b0d7f451a5caf00f3d3cba4adbcd261d2122078949551f9b4' -or
+              $result.input_sha256.'pocketpy.wasm' -cne 'f2035cbd670cee38d5d9e85f3606c45ca972acb35233bd6ae90dc67c5a46ff1c' -or
+              $result.input_sha256.'report.toybox' -cne '6709e1d946ed0c1ee87b11cb352e6525889573d60221b7c0826defba76ba61d9' -or
+              $result.input_sha256.'main.py' -cne '177b846fb6a638be19fbdc4e85c9b28ccbdc133c3714f7bef627d0e98a706fa5') { throw 'Wrong native QA receipt.' }
+          $wire[0] | Write-Output
+      - name: Clean only the owned review directory
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:DETACHED_REVIEW_SCRATCH) { return }
+          $owned = [IO.Path]::GetFullPath($env:DETACHED_REVIEW_SCRATCH)
+          $tempRoot = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd([IO.Path]::DirectorySeparatorChar)
+          if ([IO.Path]::GetDirectoryName($owned) -ine $tempRoot -or
+              [IO.Path]::GetFileName($owned) -cnotmatch '^[0-9a-f]{32}$') { throw 'Wrong cleanup root.' }
+          if (-not (Test-Path -LiteralPath $owned)) { throw 'Owned directory unexpectedly absent.' }
+          $rootItem = Get-Item -LiteralPath $owned -Force
+          if (-not $rootItem.PSIsContainer -or ($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid cleanup root.' }
+          $pending = [Collections.Generic.Stack[string]]::new()
+          $pending.Push($owned)
+          while ($pending.Count -gt 0) {
+            foreach ($item in (Get-ChildItem -LiteralPath ($pending.Pop()) -Force)) {
+              if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected cleanup reparse point.' }
+              if ($item.PSIsContainer) { $pending.Push($item.FullName) }
+            }
+          }
+          Remove-Item -LiteralPath $owned -Force -Recurse
+          if (Test-Path -LiteralPath $owned) { throw 'Owned directory cleanup incomplete.' }
+      - name: Publish the unique verification marker in workflow logs
+        if: success()
+        shell: pwsh
+        run: |
+          Write-Output "WINDOWS_DETACHED_PACK_VERIFIED review=$env:GITHUB_SHA source=9ccf4a2c2d19941fb60e67e926baffef5f2c81a8 run=49983045533 windows_artifact=17084148473 windows_wrapper=78431ae4494d9fd8d238ae4e644c459c93859a2624a379a461c8d3d9e086c2cd windows_inner=2b8774e9a07bf84db1c7cf9b2c952a4c3d7055a9132e9f6176109fea87029e82 pe=43ab3fd2e62cfc7b0d7f451a5caf00f3d3cba4adbcd261d2122078949551f9b4 pack_artifact=17083402548 pack_wrapper=3f1ec4036536423dacfa2553fea9f47451b1494798f8e8363fa91fb15828f607 pack_inner=3efa5e0ca714d9299453b9ede10b28fa683a614fbfefa353cb375423914526bd guest=f2035cbd670cee38d5d9e85f3606c45ca972acb35233bd6ae90dc67c5a46ff1c intake=a3c75d826099cd952643d8257017f33daa24c36279e04e4db020008e20f461ff helper=14b265346212c556323f139ad5b0f1d60f377f40dbac68d8e45557e14bd0dddd report=6709e1d946ed0c1ee87b11cb352e6525889573d60221b7c0826defba76ba61d9 main=177b846fb6a638be19fbdc4e85c9b28ccbdc133c3714f7bef627d0e98a706fa5 prereg=62d9feca2efd91f65c00c0fe2426b0fdb79666449df43e7435e6378fde22aff4 log=c092a4abc86e152ee874c769f43ca6254a6f1d3e77df80b419b604e58fb5140a fuel=15560953 cleaned=true"

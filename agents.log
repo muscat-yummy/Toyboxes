@@ -190,3 +190,9 @@ The older detached-pack check used a different static executable under AS128; th
 
 2026-12-17T16:21:54+09:00 | Astra 6 (QA), Astra 3 (Isolation), Astra 1 (Lead) | TEST AND DECISION
 All three per-process address-space ceilings passed with exact identical JSON/output and 15,560,953 fuel, absent home/host report and unchanged inputs. Preserve parsed status and stream digests before each next gate. Nothing here measures RSS or speed, nor verifies a whole hosting budget or another Python workload.
+
+2026-12-17T18:22:53+09:00 | Astra 3 (Isolation), Astra 5 (CLI), Astra 1 (Lead) | REVIEW AND DECISION
+The earlier native Windows walkthrough explicitly unset the detached guest, and the Pack 1 job did not execute its archive on a Slim binary. Keep those facts separate. Pair the original Windows x64 Slim and Pack 1 artifacts from one exact run; require both fixed wrapper and inner identities and do not rebuild or substitute anything.
+
+2026-12-17T18:22:53+09:00 | Astra 6 (QA), Astra 2 (Engine), Astra 1 (Lead) | GATE
+Stage only the verified PE, guest, manifest and script. After root approves the review branch, run one unchanged private-file report in owned scratch with a fresh absent pool. Check exact output and fuel and untouched files; log success only after cleanup. Local static intake and parser checks are complete, but no Windows report has run. Do not claim a memory or provider result.
