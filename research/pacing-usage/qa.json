@@ -1,0 +1,79 @@
+{
+  "not_measured_series": true,
+  "probe_sha256": "305100390f242c5384d3c59ddf1c1c7798c5e76805f35ff9e678fa83f4b22233",
+  "external_as_mib_each": 128,
+  "cases": {
+    "report-250": {
+      "case": "report",
+      "cpu_m": 250,
+      "released": true,
+      "reports": [
+        {
+          "error": null,
+          "fuel_used": 15560953,
+          "logs": "Above 34 : [37]\n",
+          "name": "report"
+        }
+      ],
+      "sleep_ns": 250865067,
+      "sleeps": 124,
+      "turn_ns": 9792697,
+      "turns": 125,
+      "yields": 124
+    },
+    "report-1000": {
+      "case": "report",
+      "cpu_m": 1000,
+      "released": true,
+      "reports": [
+        {
+          "error": null,
+          "fuel_used": 15560953,
+          "logs": "Above 34 : [37]\n",
+          "name": "report"
+        }
+      ],
+      "sleep_ns": 57065764,
+      "sleeps": 31,
+      "turn_ns": 7554292,
+      "turns": 32,
+      "yields": 31
+    },
+    "hello-250": {
+      "case": "hello",
+      "cpu_m": 250,
+      "released": true,
+      "reports": [
+        {
+          "error": null,
+          "fuel_used": 70,
+          "logs": "Hello, ToyBoxes!\n",
+          "name": "hello"
+        }
+      ],
+      "sleep_ns": 0,
+      "sleeps": 0,
+      "turn_ns": 39724,
+      "turns": 1,
+      "yields": 0
+    },
+    "hello-1000": {
+      "case": "hello",
+      "cpu_m": 1000,
+      "released": true,
+      "reports": [
+        {
+          "error": null,
+          "fuel_used": 70,
+          "logs": "Hello, ToyBoxes!\n",
+          "name": "hello"
+        }
+      ],
+      "sleep_ns": 0,
+      "sleeps": 0,
+      "turn_ns": 59709,
+      "turns": 1,
+      "yields": 0
+    }
+  }
+}

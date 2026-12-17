@@ -1,0 +1,21 @@
+diff --git a/src/engine.rs b/src/engine.rs
+index 8d232bb..1c5f456 100644
+--- a/src/engine.rs
++++ b/src/engine.rs
+@@ -706,2 +706,4 @@ fn schedule_inner(
+-                let delay = (started.elapsed().saturating_mul(1000) / machine.millicores)
+-                    .max(GRANT_INTERVAL);
++                let elapsed = started.elapsed();
++                #[cfg(all(test, target_os = "linux"))]
++                pacing_probe::turn(elapsed, matches!(&step, Ok(false)));
++                let delay = (elapsed.saturating_mul(1000) / machine.millicores).max(GRANT_INTERVAL);
+@@ -736,0 +739,2 @@ fn schedule_inner(
++                #[cfg(all(test, target_os = "linux"))]
++                let sleep_mark = pacing_probe::sleep_mark();
+@@ -737,0 +742,2 @@ fn schedule_inner(
++                #[cfg(all(test, target_os = "linux"))]
++                pacing_probe::sleep_finished(sleep_mark);
+@@ -743,0 +750,3 @@ fn schedule_inner(
++#[cfg(all(test, target_os = "linux"))]
++mod pacing_probe;
++

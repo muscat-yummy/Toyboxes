@@ -1,0 +1,42 @@
+{
+  "binary": {
+    "bytes": 3584672,
+    "sha256": "305100390f242c5384d3c59ddf1c1c7798c5e76805f35ff9e678fa83f4b22233"
+  },
+  "flags": [
+    "--locked",
+    "--offline",
+    "--release",
+    "--no-default-features",
+    "--lib",
+    "--no-run"
+  ],
+  "fresh": true,
+  "incremental": false,
+  "jobs": 2,
+  "parent": "d1953afbdf2e386953c74518c0b1833d3ce119a5",
+  "rustc": [
+    "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "binary: rustc",
+    "commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf",
+    "commit-date: 2026-11-25",
+    "host: x86_64-unknown-linux-gnu",
+    "release: 1.100.1",
+    "LLVM version: 23.1.5"
+  ],
+  "sources": {
+    "Cargo.lock": {
+      "bytes": 9024,
+      "sha256": "8c9620ac8e4295cce948ae2a4c002cfa04c7bdaa96d37b94d63dee84428a1b05"
+    },
+    "src/engine.rs": {
+      "bytes": 37851,
+      "sha256": "ea5461fc722bae90c13e528e484d9b348348dbc8eec8d65234f1661e39e93eb0"
+    },
+    "src/engine/pacing_probe.rs": {
+      "bytes": 4758,
+      "sha256": "db391f3774253a99a59e4ab503d4b3010b67179531450ae426b1b7e69aab6992"
+    }
+  },
+  "tree": "6594f341ca61b7750d1f4fe7a2f1b4055a2afa51"
+}
