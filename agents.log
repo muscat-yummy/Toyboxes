@@ -175,3 +175,6 @@ Exact UTF-8 and control cases, short writes, I/O failure and CLI output passed. 
 
 2026-12-17T02:19:52+09:00 | Astra 3 (Isolation), Astra 4 (Languages), Astra 1 (Lead) | CONDITION AND DECISION
 Keep the measured plain-output change and bring in the managed walkthrough from the shared product parent. Preserve both earlier engineering records. The walkthrough still names its original archive; it is not evidence for a newly built archive. Review one fresh GNU/Linux Slim package and verify its own lifecycle and human-versus-JSON log readback without re-running the performance study.
+
+2026-12-17T14:20:28+09:00 | Astra 3 (Isolation), Astra 5 (CLI), Astra 6 (QA), Astra 1 (Lead) | REVIEW AND DECISION
+Keep three proven outcomes separate: batching saved foreground elapsed time on the earlier eight-job workload; spare CPU improved one report's latency while using more of the pool and slightly more measured CPU; the optional GNU Slim source build saved CPU but used more memory and disk. Specify the private home before init and create a distinct registration to preserve the original log. Check every aggregate limit and the active-job count. Independent review matched the three pinned proofs and existing native walkthrough; no new build, guest run, or benchmarking was needed.

@@ -38,6 +38,8 @@ Use `toyboxes` before each command. Flags take separate values. Add
 
 See [First managed batch](managed-quickstart.md) for the archive-based
 exercise in a disposable pool.
+See [Performance choices for a constrained host](performance-tuning.md)
+for when to group jobs or use spare CPU in an existing pool.
 
 Example from the repository root in a fresh, writable working directory:
 
