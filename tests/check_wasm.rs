@@ -122,6 +122,7 @@ fn shipped_examples_and_valid_trapping_body_are_prepared_without_executing() {
         .unwrap();
     lock.try_lock().unwrap();
     success(&p.check(pool.as_os_str(), &manifest, true));
+    drop(lock);
     assert_eq!(snapshot(&pool), before);
 }
 
