@@ -1,0 +1,330 @@
+{
+  "abi_gate_pass": true,
+  "build_args": [
+    "--offline",
+    "--locked",
+    "--release",
+    "--no-default-features",
+    "--target",
+    "x86_64-unknown-linux-gnu",
+    "--bin",
+    "toyboxes"
+  ],
+  "cargo_lock": {
+    "bytes": 9024,
+    "sha256": "8c9620ac8e4295cce948ae2a4c002cfa04c7bdaa96d37b94d63dee84428a1b05"
+  },
+  "guest_runs": 0,
+  "incremental": false,
+  "jobs": 2,
+  "o3": {
+    "archive": {
+      "bytes": 4091922,
+      "sha256": "0af60584db1f77ea98f34c7e86ef298e5c92a43869c05c0c1094dc3691dd52d5"
+    },
+    "artifact": {
+      "bytes": 2208736,
+      "sha256": "38fe1986e9cfef376bb5e6f63c2bf84fca16d961362520242a92cb99090c2e31"
+    },
+    "effective_target_codegen_flags": {
+      "itoa": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=3",
+        "strip=symbols"
+      ],
+      "libm": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=3",
+        "strip=symbols"
+      ],
+      "serde": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=3",
+        "strip=symbols"
+      ],
+      "serde_core": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=3",
+        "strip=symbols"
+      ],
+      "serde_json": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=3",
+        "strip=symbols"
+      ],
+      "serde_spanned": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=3",
+        "strip=symbols"
+      ],
+      "spin": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=3",
+        "strip=symbols"
+      ],
+      "toml_datetime": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=3",
+        "strip=symbols"
+      ],
+      "toml_parser": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=3",
+        "strip=symbols"
+      ],
+      "toyboxes": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=3",
+        "strip=symbols"
+      ],
+      "toyboxes-bin": [
+        "codegen-units=1",
+        "lto=thin",
+        "opt-level=3",
+        "strip=symbols"
+      ],
+      "wasmi": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=3",
+        "strip=symbols"
+      ],
+      "wasmi_collections": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=3",
+        "strip=symbols"
+      ],
+      "wasmi_core": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=3",
+        "strip=symbols"
+      ],
+      "wasmi_ir": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=3",
+        "strip=symbols"
+      ],
+      "winnow": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=3",
+        "strip=symbols"
+      ],
+      "zmij": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=3",
+        "strip=symbols"
+      ]
+    },
+    "elf": {
+      "glibc_versions": [
+        "GLIBC_2.2.5",
+        "GLIBC_2.3",
+        "GLIBC_2.3.4",
+        "GLIBC_2.14",
+        "GLIBC_2.16",
+        "GLIBC_2.17",
+        "GLIBC_2.18",
+        "GLIBC_2.28",
+        "GLIBC_2.30",
+        "GLIBC_2.32",
+        "GLIBC_2.33",
+        "GLIBC_2.34"
+      ],
+      "has_rpath": false,
+      "loader": "/lib64/ld-linux-x86-64.so.2",
+      "needed": [
+        "libc.so.6",
+        "libgcc_s.so.1"
+      ]
+    },
+    "fresh": true,
+    "sections_bytes": {
+      ".eh_frame": 167028,
+      ".rodata": 195008,
+      ".text": 1643593
+    },
+    "sidecar": {
+      "bytes": 123,
+      "sha256": "31a698e263e8e105db8997f483f0ca3f4abdb2b964918ef2ded89c4ce58b4c60"
+    }
+  },
+  "raw_gate_pass": true,
+  "raw_growth_bytes": 247896,
+  "raw_growth_percent": 12.642336957630404,
+  "rustc": [
+    "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "binary: rustc",
+    "commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf",
+    "commit-date: 2026-11-25",
+    "host: x86_64-unknown-linux-gnu",
+    "release: 1.100.1",
+    "LLVM version: 23.1.5"
+  ],
+  "s": {
+    "archive": {
+      "bytes": 3844026,
+      "sha256": "9404df3a85f420fdd765c6d215384c890a8e7af7a2f757234afbafcb999bc88f"
+    },
+    "artifact": {
+      "bytes": 1960840,
+      "sha256": "fa904723d8013a45dfed47b0e9ac2ebd078f5b150ba12ee5eba0e770caf0f9d5"
+    },
+    "effective_target_codegen_flags": {
+      "itoa": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=s",
+        "strip=symbols"
+      ],
+      "libm": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=s",
+        "strip=symbols"
+      ],
+      "serde": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=s",
+        "strip=symbols"
+      ],
+      "serde_core": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=s",
+        "strip=symbols"
+      ],
+      "serde_json": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=s",
+        "strip=symbols"
+      ],
+      "serde_spanned": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=s",
+        "strip=symbols"
+      ],
+      "spin": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=s",
+        "strip=symbols"
+      ],
+      "toml_datetime": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=s",
+        "strip=symbols"
+      ],
+      "toml_parser": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=s",
+        "strip=symbols"
+      ],
+      "toyboxes": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=s",
+        "strip=symbols"
+      ],
+      "toyboxes-bin": [
+        "codegen-units=1",
+        "lto=thin",
+        "opt-level=s",
+        "strip=symbols"
+      ],
+      "wasmi": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=s",
+        "strip=symbols"
+      ],
+      "wasmi_collections": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=s",
+        "strip=symbols"
+      ],
+      "wasmi_core": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=s",
+        "strip=symbols"
+      ],
+      "wasmi_ir": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=s",
+        "strip=symbols"
+      ],
+      "winnow": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=s",
+        "strip=symbols"
+      ],
+      "zmij": [
+        "codegen-units=1",
+        "linker-plugin-lto",
+        "opt-level=s",
+        "strip=symbols"
+      ]
+    },
+    "elf": {
+      "glibc_versions": [
+        "GLIBC_2.2.5",
+        "GLIBC_2.3",
+        "GLIBC_2.3.4",
+        "GLIBC_2.14",
+        "GLIBC_2.16",
+        "GLIBC_2.17",
+        "GLIBC_2.18",
+        "GLIBC_2.28",
+        "GLIBC_2.30",
+        "GLIBC_2.32",
+        "GLIBC_2.33",
+        "GLIBC_2.34"
+      ],
+      "has_rpath": false,
+      "loader": "/lib64/ld-linux-x86-64.so.2",
+      "needed": [
+        "libc.so.6",
+        "libgcc_s.so.1"
+      ]
+    },
+    "fresh": true,
+    "sections_bytes": {
+      ".eh_frame": 239900,
+      ".rodata": 164718,
+      ".text": 1263033
+    },
+    "sidecar": {
+      "bytes": 123,
+      "sha256": "32b290b3ebe89140b01a64985890c585fbbbe24c3cb2e5e48476bf5fcbc167c9"
+    }
+  },
+  "schema_version": 1,
+  "source": "d1953afbdf2e386953c74518c0b1833d3ce119a5",
+  "target": "x86_64-unknown-linux-gnu",
+  "tree": "6594f341ca61b7750d1f4fe7a2f1b4055a2afa51",
+  "zip_gate_pass": true,
+  "zip_growth_bytes": 247896
+}

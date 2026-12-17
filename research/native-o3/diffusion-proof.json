@@ -1,0 +1,69 @@
+{
+  "seed_sha256": "ab332901faec5e3f24ed9b9bca5f1d74948c06a59d4c08f5e416bf78f83aa094",
+  "nonroot_as_mib_each": 128,
+  "without_timing": true,
+  "arms": {
+    "s": {
+      "reports": {
+        "diffusion-17": {
+          "name": "diffusion-17",
+          "fuel_used": 20552179,
+          "logs": "sum=00000000001fa4c9 weighted=00000003f7182fcc\n",
+          "error": null
+        },
+        "diffusion-29": {
+          "name": "diffusion-29",
+          "fuel_used": 20552179,
+          "logs": "sum=000000000022ff34 weighted=000000045d72d4f3\n",
+          "error": null
+        },
+        "diffusion-43": {
+          "name": "diffusion-43",
+          "fuel_used": 20552179,
+          "logs": "sum=000000000025ed75 weighted=00000004b20a4965\n",
+          "error": null
+        },
+        "diffusion-61": {
+          "name": "diffusion-61",
+          "fuel_used": 20552179,
+          "logs": "sum=000000000028d53d weighted=0000000522a1b293\n",
+          "error": null
+        }
+      },
+      "stdout_sha256": "58a4b1ef7b16e59876e9f31270fead73071cc438f6497a0c98a9cef4b04a0075",
+      "elf_sha256": "fa904723d8013a45dfed47b0e9ac2ebd078f5b150ba12ee5eba0e770caf0f9d5",
+      "all_leases_released": true
+    },
+    "3": {
+      "reports": {
+        "diffusion-17": {
+          "name": "diffusion-17",
+          "fuel_used": 20552179,
+          "logs": "sum=00000000001fa4c9 weighted=00000003f7182fcc\n",
+          "error": null
+        },
+        "diffusion-29": {
+          "name": "diffusion-29",
+          "fuel_used": 20552179,
+          "logs": "sum=000000000022ff34 weighted=000000045d72d4f3\n",
+          "error": null
+        },
+        "diffusion-43": {
+          "name": "diffusion-43",
+          "fuel_used": 20552179,
+          "logs": "sum=000000000025ed75 weighted=00000004b20a4965\n",
+          "error": null
+        },
+        "diffusion-61": {
+          "name": "diffusion-61",
+          "fuel_used": 20552179,
+          "logs": "sum=000000000028d53d weighted=0000000522a1b293\n",
+          "error": null
+        }
+      },
+      "stdout_sha256": "58a4b1ef7b16e59876e9f31270fead73071cc438f6497a0c98a9cef4b04a0075",
+      "elf_sha256": "38fe1986e9cfef376bb5e6f63c2bf84fca16d961362520242a92cb99090c2e31",
+      "all_leases_released": true
+    }
+  }
+}

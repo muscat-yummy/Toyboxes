@@ -1,0 +1,32 @@
+{
+  "without_timing": true,
+  "external_as_mib": 128,
+  "arms": {
+    "s": {
+      "elf_sha256": "fa904723d8013a45dfed47b0e9ac2ebd078f5b150ba12ee5eba0e770caf0f9d5",
+      "zip_sha256": "9404df3a85f420fdd765c6d215384c890a8e7af7a2f757234afbafcb999bc88f",
+      "lifecycle_lines": [
+        "Initial batch: hello 70 fuel; receipt 327 fuel. Pool idle.",
+        "Missing receipt: E_IO names receipt; neither guest ran. Logs cleared; pool idle.",
+        "One explicit retry: both original results restored. Pool idle.",
+        "Private walkthrough files removed."
+      ],
+      "hello_sha256": "629c4b39e33e5924d1cb116944a350e5f29995e640cba0ddf1192e9e687f9fb4",
+      "report_sha256": "4974e0c984449d7170b36df30cb84f1bc859175183b633353690793bd3182950",
+      "seed_unchanged": true
+    },
+    "3": {
+      "elf_sha256": "38fe1986e9cfef376bb5e6f63c2bf84fca16d961362520242a92cb99090c2e31",
+      "zip_sha256": "0af60584db1f77ea98f34c7e86ef298e5c92a43869c05c0c1094dc3691dd52d5",
+      "lifecycle_lines": [
+        "Initial batch: hello 70 fuel; receipt 327 fuel. Pool idle.",
+        "Missing receipt: E_IO names receipt; neither guest ran. Logs cleared; pool idle.",
+        "One explicit retry: both original results restored. Pool idle.",
+        "Private walkthrough files removed."
+      ],
+      "hello_sha256": "629c4b39e33e5924d1cb116944a350e5f29995e640cba0ddf1192e9e687f9fb4",
+      "report_sha256": "4974e0c984449d7170b36df30cb84f1bc859175183b633353690793bd3182950",
+      "seed_unchanged": true
+    }
+  }
+}
