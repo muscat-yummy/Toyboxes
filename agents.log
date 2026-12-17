@@ -184,3 +184,9 @@ Use the two official Slim packages from the same source and CI run; the older co
 
 2026-12-17T15:23:37+09:00 | Astra 6 (QA), Astra 2 (Engine), Astra 3 (Isolation), Astra 1 (Lead) | TEST AND DECISION
 All 124 paired commands matched the exact output and fuel; the managed leases were released. Static had lower diffusion peak RSS in all 31 pairs, saving 512 KiB at the paired median. Both the p95 elapsed and CPU guards missed. Keep the smaller RSS and larger archive as observed tradeoffs, not an across-the-board recommendation. Three unknown short CPU counters remain in the evidence; no trials removed or rerun.
+
+2026-12-17T16:21:54+09:00 | Astra 3 (Isolation), Astra 5 (CLI), Astra 2 (Engine), Astra 1 (Lead) | REVIEW AND DECISION
+The older detached-pack check used a different static executable under AS128; the exact new static archive had only Wasm evidence. Pin the already downloaded static archive and original Pack 1 from the same CI run. Keep the stock private-file report, quotas and rights. Check 128 as the exact-pair anchor and then 64 and 32 once each, not a search for the minimum.
+
+2026-12-17T16:21:54+09:00 | Astra 6 (QA), Astra 3 (Isolation), Astra 1 (Lead) | TEST AND DECISION
+All three per-process address-space ceilings passed with exact identical JSON/output and 15,560,953 fuel, absent home/host report and unchanged inputs. Preserve parsed status and stream digests before each next gate. Nothing here measures RSS or speed, nor verifies a whole hosting budget or another Python workload.

@@ -1,0 +1,48 @@
+{
+  "artifact_id": 17083402548,
+  "hosted_native_slim_runs": [],
+  "hosted_pack_validation": true,
+  "inner_zip": {
+    "bytes": 413999,
+    "sha256": "3efa5e0ca714d9299453b9ede10b28fa683a614fbfefa353cb375423914526bd"
+  },
+  "job_id": 154069064404,
+  "local_native_execution": false,
+  "members": 19,
+  "pack_files": {
+    "PACK.json": {
+      "bytes": 438,
+      "sha256": "120a17a7d4227d857af9329a40207349ae1256bfa4c899be2b4c825c516ae7b2"
+    },
+    "SHA256SUMS": {
+      "bytes": 1538,
+      "sha256": "67e2156e95252aa27241a97cb31f3f508d8eb2f940a9b906918b99911c3c92bb"
+    },
+    "examples/main.py": {
+      "bytes": 425,
+      "sha256": "177b846fb6a638be19fbdc4e85c9b28ccbdc133c3714f7bef627d0e98a706fa5"
+    },
+    "examples/report.toybox": {
+      "bytes": 148,
+      "sha256": "6709e1d946ed0c1ee87b11cb352e6525889573d60221b7c0826defba76ba61d9"
+    },
+    "pocketpy.wasm": {
+      "bytes": 370569,
+      "sha256": "f2035cbd670cee38d5d9e85f3606c45ca972acb35233bd6ae90dc67c5a46ff1c"
+    }
+  },
+  "run_id": 49983045533,
+  "sidecar": {
+    "bytes": 100,
+    "sha256": "346f7550c26a086106873da55a37ca0cad62724134100529c8c47517d1c6a0d7"
+  },
+  "source_commit": "9ccf4a2c2d19941fb60e67e926baffef5f2c81a8",
+  "static_slim_provenance": {
+    "relative": "../linux-slim-archives/provenance.json",
+    "sha256": "71992e48fc2cc020e870658f18383fd143dec293b6d745f8e287a5118d9cee97"
+  },
+  "wrapper": {
+    "bytes": 414451,
+    "sha256": "3f1ec4036536423dacfa2553fea9f47451b1494798f8e8363fa91fb15828f607"
+  }
+}
