@@ -1,0 +1,126 @@
+{
+  "not_measured": true,
+  "external_as_mib_each": 128,
+  "executable_sha256": {
+    "candidate": "7479a29c853fda747429dace3d2417f7cc97e7a5e9489113606664b856680dea",
+    "miniwasm-reference": "fc44334cf520543d48145c20f8b91f5954d1cad5ad1e0781ef79a8813784a57e"
+  },
+  "cases": {
+    "long": {
+      "candidate": {
+        "schema_version": 1,
+        "ok": true,
+        "engine": "miniwasm",
+        "fuel_unit": "miniwasm_ir_step",
+        "input_bytes": 166,
+        "parameter_types": [
+          "i32",
+          "i32",
+          "i32",
+          "i32"
+        ],
+        "arguments": [
+          "-30",
+          "180",
+          "100",
+          "3660"
+        ],
+        "result_type": "i32",
+        "runs": 1,
+        "fuel_budget_per_run": 200000,
+        "fuel_used_per_run": 146429,
+        "outcome": {
+          "kind": "returned",
+          "type": "i32",
+          "value": "174964"
+        }
+      },
+      "miniwasm-reference": {
+        "schema_version": 1,
+        "ok": true,
+        "engine": "wasmi",
+        "fuel_unit": "wasmi_cost_unit",
+        "input_bytes": 166,
+        "parameter_types": [
+          "i32",
+          "i32",
+          "i32",
+          "i32"
+        ],
+        "arguments": [
+          "-30",
+          "180",
+          "100",
+          "3660"
+        ],
+        "result_type": "i32",
+        "runs": 1,
+        "fuel_budget_per_run": 250000,
+        "fuel_used_per_run": 153745,
+        "outcome": {
+          "kind": "returned",
+          "type": "i32",
+          "value": "174964"
+        }
+      }
+    },
+    "short": {
+      "candidate": {
+        "schema_version": 1,
+        "ok": true,
+        "engine": "miniwasm",
+        "fuel_unit": "miniwasm_ir_step",
+        "input_bytes": 166,
+        "parameter_types": [
+          "i32",
+          "i32",
+          "i32",
+          "i32"
+        ],
+        "arguments": [
+          "-300",
+          "50",
+          "50",
+          "7"
+        ],
+        "result_type": "i32",
+        "runs": 1,
+        "fuel_budget_per_run": 200000,
+        "fuel_used_per_run": 309,
+        "outcome": {
+          "kind": "returned",
+          "type": "i32",
+          "value": "2447"
+        }
+      },
+      "miniwasm-reference": {
+        "schema_version": 1,
+        "ok": true,
+        "engine": "wasmi",
+        "fuel_unit": "wasmi_cost_unit",
+        "input_bytes": 166,
+        "parameter_types": [
+          "i32",
+          "i32",
+          "i32",
+          "i32"
+        ],
+        "arguments": [
+          "-300",
+          "50",
+          "50",
+          "7"
+        ],
+        "result_type": "i32",
+        "runs": 1,
+        "fuel_budget_per_run": 250000,
+        "fuel_used_per_run": 319,
+        "outcome": {
+          "kind": "returned",
+          "type": "i32",
+          "value": "2447"
+        }
+      }
+    }
+  }
+}

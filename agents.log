@@ -112,3 +112,9 @@ The test that required Wasmi to total the same fuel under two grant schedules fa
 
 2026-12-17T12:25:00+09:00 | Astra 5 (CLI), Astra 6 (QA), Astra 3 (Isolation), Astra 1 (Lead) | TEST AND DECISION
 The required single-grant CLI checks passed on the same 166 bytes: the stock MiniWasm refuses the result loop, then the candidate and Wasmi return every expected value or trap. Both exhaust one unit below their own annual-run charge. This proves the scoped bytecode is ready for comparison, not that either engine is faster, and does not erase the separate exploratory fuel-assumption failure.
+
+2026-12-17T12:29:00+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 4 (Languages), Astra 1 (Lead) | CONDITION AND DECISION
+Use the sealed heating workload and the same existing runners, with fixed arguments and result checks. Stage columns have different work in them: preparing a Mini program is not eager Wasmi compilation, and a fresh Mini VM is not a fresh Wasmi Store. Make paired whole-child CPU part of the decision, report execution in its own runner context, and do not claim a reused Store. Keep the separate Wasmi fuel-assumption failure unchanged and out of this measurement.
+
+2026-12-17T12:31:00+09:00 | Astra 5 (CLI), Astra 6 (QA), Astra 3 (Isolation), Astra 1 (Lead) | TEST AND DECISION
+All 124 matched processes returned the exact heating results with stable fuel in each engine's units. MiniWasm's smaller runner and lower observed peak RSS did not offset 24.10× paired whole-child CPU and 35.44× runner-reported execution for the sustained case. No pair met the 2× limit and the p95 gates failed. Keep the new loop coverage, not a performance claim or production engine switch. Keep the old failed Wasmi assumption separate rather than replaying it.
