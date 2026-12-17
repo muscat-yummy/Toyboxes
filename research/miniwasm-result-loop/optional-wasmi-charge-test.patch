@@ -1,0 +1,59 @@
+--- a/examples/miniwasm/conformance.rs
++++ b/examples/miniwasm/conformance.rs
+@@ -1109,3 +1109,56 @@
+         }
+     }
+ }
++
++#[test]
++fn wasmi_annual_heating_actually_resumes_and_preserves_its_own_fuel_total() {
++    use wasmi::TypedResumableCall;
++    const CAP: u64 = 1_000_000;
++    const CHUNK: u64 = 127;
++    let bytes =
++        wat::parse_str(include_str!("../miniwasm-fixtures/heating-degree-days.wat")).unwrap();
++    let mut config = Config::default();
++    config.consume_fuel(true);
++    let engine = Engine::new(&config);
++    let module = Module::new(&engine, bytes).unwrap();
++    let args = (-30, 180, 100, 365);
++    let load = |store: &mut Store<()>| {
++        Linker::new(&engine)
++            .instantiate_and_start(&mut *store, &module)
++            .unwrap()
++            .get_typed_func::<(i32, i32, i32, i32), i32>(&*store, "run")
++            .unwrap()
++    };
++    let mut full = Store::new(&engine, ());
++    let run = load(&mut full);
++    full.set_fuel(CAP).unwrap();
++    assert_eq!(run.call(&mut full, args).unwrap(), 17_370);
++    let full_used = CAP - full.get_fuel().unwrap();
++
++    let mut sliced = Store::new(&engine, ());
++    let run = load(&mut sliced);
++    sliced.set_fuel(CHUNK).unwrap();
++    let mut total = CHUNK;
++    let mut pauses = 0;
++    let mut status = run.call_resumable(&mut sliced, args).unwrap();
++    loop {
++        match status {
++            TypedResumableCall::Finished(result) => {
++                assert_eq!(result, 17_370);
++                assert!(pauses > 0);
++                assert_eq!(total - sliced.get_fuel().unwrap(), full_used);
++                break;
++            }
++            TypedResumableCall::OutOfFuel(wait) => {
++                pauses += 1;
++                let remaining = sliced.get_fuel().unwrap();
++                let addition = CHUNK.max(wait.required_fuel().saturating_sub(remaining));
++                total = total.checked_add(addition).unwrap();
++                assert!(total <= CAP);
++                sliced.set_fuel(remaining + addition).unwrap();
++                status = wait.resume(&mut sliced).unwrap();
++            }
++            TypedResumableCall::HostTrap(_) => panic!("import-free fixture requested host work"),
++        }
++    }
++}

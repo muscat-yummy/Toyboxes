@@ -18,9 +18,10 @@ boundary. A separate reference executable uses pinned Wasmi 2.0.6.
 - The prototype accepts integer constants, locals, listed scalar
   arithmetic, bitwise and comparison operations, integer width
   conversions, untyped integer `select`, and structured control flow.
-  A `block` or `if` can have an empty signature or one inline `i32`
-  or `i64` result; a result-typed `if` requires an explicit `else`.
-  Loops have empty signatures. Block parameters and indexed control
+  A `block`, `if`, or `loop` can have an empty signature or one inline
+  `i32` or `i64` result; a result-typed `if` requires an explicit `else`.
+  A result loop checks its value on normal fallthrough. A branch back
+  to a loop has no payload: loop parameters and indexed control
   signatures are not supported. A branch to a result-typed block
   carries its value out to the block's continuation; an untaken
   `br_if` leaves that value on the stack. Branches to result-typed
@@ -192,6 +193,21 @@ remained 16 bytes with 8-byte alignment. See the
 [preregistered gate](../research/miniwasm-br-table/preregister.md) and
 [CLI receipt](../research/miniwasm-br-table/cli-proof.json).
 Wasmi fuel counts are not comparable; no timings were taken.
+
+## Example: accumulate heating degree-days
+
+The [heating degree-days fixture](../examples/miniwasm-fixtures/heating-degree-days.wat)
+adds one actual deficit per day from an integer synthetic annual
+temperature curve. It exercises a finite loop up to 3,660 days at
+unchanged state and validation limits. A loop branch keeps the enclosing
+stack prefix and the loop frame but discards operands above that loop's
+entry floor. Untaken conditional branches only consume their condition.
+On normal `end`, the loop contributes one declared scalar result.
+
+The same calculation can be written using an empty loop and a local
+read after it. This is support for the existing result-loop bytecode
+form, not new host capability or an optimization claim. See
+[inputs, budgets and independent evidence](../research/miniwasm-result-loop/README.md).
 
 ## Comparison and adoption gate
 

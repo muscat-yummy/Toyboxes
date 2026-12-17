@@ -526,8 +526,8 @@ fn unsupported_valid_modules_are_rejected_without_instantiation() {
             "(module (func (export \"run\") (result i32) i32.const 1 br 0))",
         ),
         (
-            "value-producing loop",
-            "(module (func (export \"run\") (result i32) loop (result i32) i32.const 1 end))",
+            "indexed value-producing loop",
+            "(module (type (func (result i32))) (func (export \"run\") (result i32) loop (type 0) i32.const 1 end))",
         ),
         (
             "multiple results",
@@ -764,7 +764,7 @@ fn scalar_if_keeps_the_validator_and_rejects_other_result_control_profiles() {
     for body in [
         "i32.const 1 if (result i32) i32.const 7 br 0 else i32.const 9 end",
         "i32.const 1 if (result i32) i32.const 7 i32.const 1 br_if 0 else i32.const 9 end",
-        "loop (result i32) i32.const 7 end",
+        "loop (result i32 i64) i32.const 7 i64.const 9 end drop",
     ] {
         let bytes = module("i32", body);
         assert_eq!(reference(&bytes, &[]), i32_result(7), "{body}");
@@ -961,5 +961,151 @@ fn duration_table_matches_wasmi_with_exact_reached_fuel() {
         assert_eq!(terminal(vm.advance(0)), (0, None));
         assert_eq!(terminal(vm.advance(1)), (1, Some(expected)));
         assert_eq!(terminal(vm.advance(7)), (0, Some(expected)));
+    }
+}
+
+#[test]
+fn scalar_loop_results_match_wasmi_with_precise_backedge_fences() {
+    let simple = module("i32", "loop (result i32) i32.const -23 end");
+    check_scalar_loop(&simple, &[], 4, i32_result(-23));
+
+    let bytes = wat::parse_str(
+        r#"(module (func (export "run") (param i32) (result i64)
+        i64.const 4294967299
+        loop (result i64)
+            block
+                i64.const 23
+                local.get 0
+                i32.const 1
+                i32.sub
+                local.tee 0
+                br_if 1
+                i64.const 0
+                i64.add
+                drop
+            end
+            i64.const -23
+        end
+        i64.add))"#,
+    )
+    .unwrap();
+    for count in [1, 3] {
+        let fuel = 10 + 7 * count;
+        check_scalar_loop(
+            &bytes,
+            &[Value::I32(count as i32)],
+            fuel,
+            i64_result(4_294_967_276),
+        );
+    }
+}
+
+fn check_scalar_loop(bytes: &[u8], args: &[Value], fuel: u64, result: Outcome) {
+    assert_eq!(reference(bytes, args), result);
+    let program = decode(bytes).unwrap();
+    for grant in [1, 7, LIMIT] {
+        assert_eq!(run_with_grants(&program, args, grant), (fuel, result));
+    }
+    for prefix in 0..fuel {
+        let mut vm = Vm::new(&program, args).unwrap();
+        assert_eq!(terminal(vm.advance(prefix)), (prefix, None));
+        for step in prefix..fuel {
+            assert_eq!(terminal(vm.advance(0)), (0, None));
+            assert_eq!(
+                terminal(vm.advance(1)),
+                (1, (step + 1 == fuel).then_some(result))
+            );
+        }
+        assert_eq!(terminal(vm.advance(0)), (0, Some(result)));
+        assert_eq!(terminal(vm.advance(7)), (0, Some(result)));
+    }
+}
+
+#[test]
+fn scalar_loop_keeps_validator_and_other_profiles_closed() {
+    let invalid = module("i32", "loop (result i32) i64.const 42 end");
+    assert!(Module::new(&Engine::default(), &invalid[..]).is_err());
+    assert!(matches!(decode(&invalid), Err(DecodeError::Invalid)));
+    for body in [
+        "loop (result f32) f32.const 1 end drop i32.const 42",
+        "loop (result i32) i32.const 0 br_table 0 end",
+        "loop (result i32) unreachable f32.const 1 drop i32.const 42 end",
+        "i32.const 42 loop (param i32) (result i32) end",
+    ] {
+        let valid = module("i32", body);
+        assert!(
+            Module::new(&Engine::default(), &valid[..]).is_ok(),
+            "{body}"
+        );
+        assert!(
+            matches!(decode(&valid), Err(DecodeError::Unsupported)),
+            "{body}"
+        );
+    }
+}
+
+#[test]
+fn heating_degree_days_keep_exact_long_and_short_grants() {
+    let bytes =
+        wat::parse_str(include_str!("../miniwasm-fixtures/heating-degree-days.wat")).unwrap();
+    let program = decode(&bytes).unwrap();
+    let cases = [
+        ([-30, 180, 100, 365], 14629, i32_result(17370)),
+        ([-30, 180, 100, 3660], 146429, i32_result(174964)),
+        ([20, 0, 150, 365], 14629, i32_result(47450)),
+        ([150, 200, 100, 365], 14629, i32_result(0)),
+        ([-30, 180, 100, 0], 26, i32_result(0)),
+        ([-300, 50, 50, 7], 309, i32_result(2447)),
+        ([-30, 180, 100, 3661], 21, Outcome::Unreachable),
+        ([-30, -1, 100, 365], 21, Outcome::Unreachable),
+    ];
+    const LONG_CAP: u64 = 200_000;
+    for (raw, cost, expected) in cases {
+        let args = raw.map(Value::I32);
+        assert_eq!(reference_heating(&bytes, &args), expected);
+        for grant in [7, 127, LONG_CAP] {
+            let mut vm = Vm::new(&program, &args).unwrap();
+            let mut used_total = 0;
+            loop {
+                let (used, status) = terminal(vm.advance(grant));
+                assert!((1..=grant).contains(&used));
+                used_total += used;
+                assert!(used_total <= LONG_CAP);
+                if let Some(result) = status {
+                    assert_eq!((used_total, result), (cost, expected));
+                    assert_eq!(terminal(vm.advance(0)), (0, Some(expected)));
+                    break;
+                }
+                assert_eq!(used, grant);
+            }
+        }
+        if cost < 1000 {
+            assert_eq!(run_with_grants(&program, &args, 1), (cost, expected));
+        }
+    }
+}
+
+fn reference_heating(bytes: &[u8], args: &[Value; 4]) -> Outcome {
+    let mut config = Config::default();
+    config.consume_fuel(true);
+    let engine = Engine::new(&config);
+    let module = Module::new(&engine, bytes).unwrap();
+    let mut store = Store::new(&engine, ());
+    store.set_fuel(1_000_000).unwrap();
+    let instance = Linker::new(&engine)
+        .instantiate_and_start(&mut store, &module)
+        .unwrap();
+    let run = instance
+        .get_typed_func::<(i32, i32, i32, i32), i32>(&store, "run")
+        .unwrap();
+    let [Value::I32(a), Value::I32(b), Value::I32(c), Value::I32(d)] = *args else {
+        unreachable!()
+    };
+    match run.call(&mut store, (a, b, c, d)) {
+        Ok(n) => i32_result(n),
+        Err(e) => {
+            assert_eq!(e.as_trap_code(), Some(TrapCode::UnreachableCodeReached));
+            Outcome::Unreachable
+        }
     }
 }

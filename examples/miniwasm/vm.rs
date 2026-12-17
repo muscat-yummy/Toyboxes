@@ -39,7 +39,7 @@ impl Terminal {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Block(Option<IntType>),
-    Loop,
+    Loop(Option<IntType>),
     If(Option<IntType>),
 }
 
@@ -213,7 +213,7 @@ impl<'p> Vm<'p> {
                 self.push(Value::I64(i64::from(value as u32)))?;
             }
             Op::Block { end, result } => self.enter(Kind::Block(result), end)?,
-            Op::Loop { end } => self.enter(Kind::Loop, end)?,
+            Op::Loop { end, result } => self.enter(Kind::Loop(result), end)?,
             Op::If {
                 otherwise,
                 end,
@@ -315,7 +315,7 @@ impl<'p> Vm<'p> {
 
     fn exit_values_match(&self, label: Label) -> bool {
         match label.kind {
-            Kind::If(Some(result)) | Kind::Block(Some(result)) => {
+            Kind::If(Some(result)) | Kind::Block(Some(result)) | Kind::Loop(Some(result)) => {
                 self.height.checked_sub(label.floor) == Some(1)
                     && self
                         .stack
@@ -350,7 +350,8 @@ impl<'p> Vm<'p> {
         if let Some(value) = result {
             self.push(value)?;
         }
-        if label.kind == Kind::Loop {
+        if matches!(label.kind, Kind::Loop(_)) {
+            // A loop backedge has its parameter arity (zero), not its result arity.
             self.pc = label.body;
             self.depth = index + 1;
         } else {
@@ -524,7 +525,10 @@ mod tests {
                     end: 7,
                     result: None,
                 },
-                Op::Loop { end: 6 },
+                Op::Loop {
+                    end: 6,
+                    result: None,
+                },
                 Op::Const(Value::I32(12)),
                 Op::Br(1),
                 Op::Unreachable,

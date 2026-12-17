@@ -1,0 +1,32 @@
+{
+  "assembler_sha256": "5032c827bef6e861e8720aad113f4535ef21f8636608e3e0785480a7adcda25f",
+  "guest_executions_before_seal": 0,
+  "inputs": {
+    "expected.json": {
+      "bytes": 1022,
+      "sha256": "30ff8577dbca7946a265138ece991402f2317c94aa9e70eb051ba21d7f946429"
+    },
+    "heating-degree-days.wasm": {
+      "bytes": 166,
+      "sha256": "64972f4c8bc878a4bbc0943eab015f13fae49e11dfcb060e1ac4503f7ec545d9"
+    },
+    "heating-degree-days.wat": {
+      "bytes": 1364,
+      "sha256": "9edab27eb9205752c7913cc886dab738623ab5c15d0953baea9ba8a3935cf12a"
+    },
+    "oracle.py": {
+      "bytes": 1394,
+      "sha256": "f38303077fef09175617736474afc4758cc5c315fceb4ea02985d8e2a3ea4974"
+    },
+    "prereg.md": {
+      "bytes": 4703,
+      "sha256": "164a4584b4dca97ae5fcb3e3628ea90aadbc453fc3916f7a68b17a971a28891c"
+    }
+  },
+  "mini_ir_units": {
+    "invalid_input_trap": 21,
+    "positive_days": "29+40*days",
+    "zero_days": 26
+  },
+  "schema_version": 1
+}

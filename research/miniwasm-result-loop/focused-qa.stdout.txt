@@ -1,0 +1,50 @@
+
+running 31 tests
+test conformance::alternating_vms_keep_independent_parameters_and_execution_state ... ok
+test conformance::br_table_bounded_default_and_four_entries_preserve_prefix ... ok
+test conformance::br_table_rejects_valid_out_of_profile_counts_and_destinations ... ok
+test conformance::calibrated_reading_matches_wasmi_with_exact_branch_charges ... ok
+test conformance::duration_table_matches_wasmi_with_exact_reached_fuel ... ok
+test conformance::exact_grant_boundary_yields_before_charging_the_final_halt ... ok
+test conformance::heating_degree_days_keep_exact_long_and_short_grants ... ok
+test conformance::integer_operator_families_match_fixed_signed_and_unsigned_examples ... ok
+test conformance::integer_results_match_wasmi_and_expected_values ... ok
+test conformance::mistyped_numeric_result_is_rejected_by_both_validators ... ok
+test conformance::ordinary_arithmetic_traps_match_wasmi ... ok
+test conformance::scalar_block_direct_branch_discards_only_inner_temporaries ... ok
+test conformance::scalar_block_keeps_i32_payload_when_branch_is_not_taken ... ok
+test conformance::scalar_block_keeps_validation_and_rejects_indexed_and_multiple_results ... ok
+test conformance::scalar_if_evaluates_only_the_selected_i32_arm_and_charges_exact_slices ... ok
+test conformance::scalar_if_guarded_i64_rate_matches_wasmi_at_all_slice_sizes ... ok
+test conformance::scalar_if_keeps_the_validator_and_rejects_other_result_control_profiles ... ok
+test conformance::scalar_if_maintains_the_outer_operand_floor_when_empty_labels_branch ... ok
+test conformance::scalar_loop_keeps_validator_and_other_profiles_closed ... ok
+test conformance::scalar_loop_results_match_wasmi_with_precise_backedge_fences ... ok
+test conformance::select_does_not_skip_eager_operands_or_expand_the_typed_profile ... ok
+test conformance::structured_controls_and_explicit_return_match_wasmi ... ok
+test conformance::unsupported_valid_modules_are_rejected_without_instantiation ... ok
+test conformance::untyped_i32_select_calibrates_and_clamps_with_exact_fuel ... ok
+test conformance::untyped_i64_select_keeps_outer_value_and_charges_one_step ... ok
+test conformance::valid_extra_locals_are_refused_by_the_explicit_subset_limit ... ok
+test conformance::wasmi_annual_heating_actually_resumes_and_preserves_its_own_fuel_total ... FAILED
+test vm::tests::exits_all_nested_labels_without_discarding_the_outer_operand ... ok
+test vm::tests::if_arms_do_not_execute_each_others_instructions ... ok
+test vm::tests::integer_edges_follow_wasm_rules ... ok
+test vm::tests::zero_fuel_does_nothing_and_terminals_are_sticky ... ok
+
+failures:
+
+---- conformance::wasmi_annual_heating_actually_resumes_and_preserves_its_own_fuel_total stdout ----
+
+thread 'conformance::wasmi_annual_heating_actually_resumes_and_preserves_its_own_fuel_total' (96) panicked at examples/miniwasm/conformance.rs:1149:17:
+assertion `left == right` failed
+  left: 15355
+ right: 16251
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    conformance::wasmi_annual_heating_actually_resumes_and_preserves_its_own_fuel_total
+
+test result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+

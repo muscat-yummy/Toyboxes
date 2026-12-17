@@ -83,6 +83,7 @@ pub(super) enum Op {
     },
     Loop {
         end: u16,
+        result: Option<IntType>,
     },
     // otherwise = next instruction after Else; without Else = matching End.
     If {

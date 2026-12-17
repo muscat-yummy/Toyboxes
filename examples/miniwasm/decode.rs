@@ -129,9 +129,6 @@ fn lower_body(body: FunctionBody<'_>, sig: &mut Signature) -> Result<Vec<Op>> {
         }
         let pc = ops.len();
         let op = match reader.read().map_err(malformed)? {
-            Operator::Loop { blockty } if blockty != BlockType::Empty => {
-                return Err(DecodeError::Unsupported);
-            }
             opening @ (Operator::Block { .. } | Operator::Loop { .. } | Operator::If { .. }) => {
                 let label = labels.get_mut(depth).ok_or(DecodeError::Limit)?;
                 *label = Label {
@@ -144,7 +141,10 @@ fn lower_body(body: FunctionBody<'_>, sig: &mut Signature) -> Result<Vec<Op>> {
                         end: 0,
                         result: scalar_result(blockty)?,
                     },
-                    Operator::Loop { .. } => Op::Loop { end: 0 },
+                    Operator::Loop { blockty } => Op::Loop {
+                        end: 0,
+                        result: scalar_result(blockty)?,
+                    },
                     Operator::If { blockty } => Op::If {
                         otherwise: 0,
                         end: 0,
@@ -257,7 +257,7 @@ fn patch_end(ops: &mut [Op], label: Label, pc: usize) -> Result<()> {
         None => end,
     };
     match ops.get_mut(label.opener) {
-        Some(Op::Block { end: dest, .. } | Op::Loop { end: dest }) => *dest = end,
+        Some(Op::Block { end: dest, .. } | Op::Loop { end: dest, .. }) => *dest = end,
         Some(Op::If {
             end: dest,
             otherwise: alternate,

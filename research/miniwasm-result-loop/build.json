@@ -1,0 +1,89 @@
+{
+  "args": [
+    "--release",
+    "--no-default-features",
+    "--locked",
+    "--offline",
+    "--target",
+    "x86_64-unknown-linux-gnu"
+  ],
+  "artifacts": {
+    "candidate": {
+      "bytes": 669096,
+      "sha256": "7479a29c853fda747429dace3d2417f7cc97e7a5e9489113606664b856680dea"
+    },
+    "miniwasm-reference": {
+      "bytes": 1432720,
+      "sha256": "fc44334cf520543d48145c20f8b91f5954d1cad5ad1e0781ef79a8813784a57e"
+    },
+    "stock": {
+      "bytes": 669192,
+      "sha256": "9b48f5e580a319e119ec27fb667985bb2d94571ba789617d02c5b5863a276b63"
+    }
+  },
+  "candidate": {
+    "miniwasm": {
+      "features": [],
+      "fresh": false,
+      "profile": {
+        "debug_assertions": false,
+        "debuginfo": 0,
+        "opt_level": "s",
+        "overflow_checks": false,
+        "test": false
+      }
+    },
+    "miniwasm-reference": {
+      "features": [],
+      "fresh": false,
+      "profile": {
+        "debug_assertions": false,
+        "debuginfo": 0,
+        "opt_level": "s",
+        "overflow_checks": false,
+        "test": false
+      }
+    }
+  },
+  "changed_execution_source": {
+    "decode.rs": {
+      "bytes": 18023,
+      "sha256": "14f92b6c92eb91772411dc7625c848fe1e4fb04f15e850ff8c486ca0e6f65981"
+    },
+    "ir.rs": {
+      "bytes": 2083,
+      "sha256": "487d58cf442818e1c489b266848047ab62a1940947c946d690ccce2a12d0096c"
+    },
+    "vm.rs": {
+      "bytes": 19410,
+      "sha256": "f4f00a110797823a473371c35f9efcf76caca67eb38588a045a3ea607a3df967"
+    }
+  },
+  "no_product_or_reference_changes": true,
+  "parent": "dc9d6051b0cfe8b71e6198f4fd0ead4e56f29b0f",
+  "parent_tree": "d81976b06c7e125e644f9bd908ef33d0060e23db",
+  "rustc": [
+    "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "binary: rustc",
+    "commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf",
+    "commit-date: 2026-11-25",
+    "host: x86_64-unknown-linux-gnu",
+    "release: 1.100.1",
+    "LLVM version: 23.1.5"
+  ],
+  "schema_version": 1,
+  "stock": {
+    "miniwasm": {
+      "features": [],
+      "fresh": false,
+      "profile": {
+        "debug_assertions": false,
+        "debuginfo": 0,
+        "opt_level": "s",
+        "overflow_checks": false,
+        "test": false
+      }
+    }
+  },
+  "target": "x86_64-unknown-linux-gnu"
+}
