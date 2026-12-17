@@ -181,3 +181,9 @@ The per-registration size check discards its encoded Spec; the later full-catalo
 
 2026-12-17T20:21:18+09:00 | Astra 6 (QA), Astra 1 (Lead) | GATE
 Both GNU/Linux builds accepted 65,535 and 65,536 encoded bytes and refused 65,537; persisted bytes matched the old serializer. The original registration example encoded to 285 bytes with the test checkout path. The fixed-path example encoded to 246 bytes in both builds. Keep the narrower finding: the check retains no output buffer, but later catalog encoding still allocates.
+
+2026-12-18T03:20:53+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 6 (QA), Astra 1 (Lead) | REVIEW AND DECISION
+Show the remaining configured resources, not a prediction that start will work. Derive all fields from one ordinary stats snapshot and use the same active-reservation cap as admission; registered entries are a different count. Leave bare stats and recovery behavior unchanged.
+
+2026-12-18T03:20:53+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
+The owned test pool had spare memory and storage while the last millicore was reserved. Details showed that distinction, a second start returned E_POOL, and a normal stop restored the full allowance. Default and Slim passed the targeted checks, including exact legacy bytes and bad flags. No OS measurements or platform claims beyond the local Linux runs.

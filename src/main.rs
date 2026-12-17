@@ -3,6 +3,7 @@ mod doctor;
 mod manifest_details;
 #[cfg(test)]
 mod plain_tests;
+mod stats_details;
 
 use serde::Serialize;
 use std::env;
@@ -23,7 +24,7 @@ ToyBoxes - run a guest locally
   toyboxes stop NAME
   toyboxes restart NAME
   toyboxes list
-  toyboxes stats
+  toyboxes stats [--details]
   toyboxes logs NAME
   toyboxes remove NAME
 
@@ -40,6 +41,7 @@ enum Output {
     Pool(Limits),
     List(Vec<Record>),
     Stats(Stats),
+    StatsDetails(stats_details::StatsDetails),
     Reports(Vec<Report>),
     Doctor(doctor::Diagnosis),
     ManifestDetails(manifest_details::ManifestDetails),
@@ -82,6 +84,7 @@ impl Output {
             Self::Text(text) => plain(out, text)?,
             Self::Doctor(diagnosis) => diagnosis.print(out)?,
             Self::ManifestDetails(details) => details.print(out)?,
+            Self::StatsDetails(details) => details.print(out)?,
             Self::Action { action, name } => writeln!(out, "{action}: {name}")?,
             Self::Pool(limits) => writeln!(
                 out,
@@ -225,6 +228,9 @@ fn execute(args: &[String]) -> Result<Output> {
         }
         ("list", []) => Output::List(manager.list()?),
         ("stats", []) => Output::Stats(manager.stats()?),
+        ("stats", [flag]) if flag == "--details" => {
+            Output::StatsDetails(stats_details::StatsDetails::from_stats(manager.stats()?)?)
+        }
         ("logs", [name]) => Output::Text(manager.logs(name)?),
         ("start", names) if !names.is_empty() => Output::Reports(manager.start(names)?),
         ("restart", [name]) => Output::Reports(vec![manager.restart(name)?]),

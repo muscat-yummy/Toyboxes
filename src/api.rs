@@ -140,6 +140,11 @@ pub struct Stats {
     pub running: usize,
 }
 
+impl Stats {
+    /// Maximum simultaneous active reservations, not the catalog row limit.
+    pub const MAX_RUNNING: usize = crate::isolation::MAX_RUNNING;
+}
+
 /// Local host input only; never callable by the guest. The operator must control
 /// all parent directories. Bound the read even if the file grows after stat.
 pub(crate) fn read_capped(path: &Path, cap: usize) -> Result<Vec<u8>> {
