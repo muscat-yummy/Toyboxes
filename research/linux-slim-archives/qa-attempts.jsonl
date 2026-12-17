@@ -1,0 +1,18 @@
+{"arm": "gnu", "case": "init", "kind": "attempt"}
+{"arm": "gnu", "case": "init", "exit": 0, "kind": "result", "ok": true, "stderr_bytes": 0, "stdout_bytes": 62, "stdout_sha256": "fc1fe4f9e8afbb7db1893be018fcbbe0e27b944a66257800905ffd4f621cfb9b"}
+{"arm": "gnu", "case": "create-diffusion-17", "kind": "attempt"}
+{"arm": "gnu", "case": "create-diffusion-17", "exit": 0, "kind": "result", "ok": true, "stderr_bytes": 0, "stdout_bytes": 62, "stdout_sha256": "297fe1edaf06ecdc97fdc9f441ebc99d22b2a7b8332ad1bf57c285b5eb17970b"}
+{"arm": "gnu", "case": "create-diffusion-29", "kind": "attempt"}
+{"arm": "gnu", "case": "create-diffusion-29", "exit": 0, "kind": "result", "ok": true, "stderr_bytes": 0, "stdout_bytes": 62, "stdout_sha256": "9649398789206b1c81d6f83bc81e9dbfd55cdf338cd6f20435245ff66d6c2aa1"}
+{"arm": "gnu", "case": "create-diffusion-43", "kind": "attempt"}
+{"arm": "gnu", "case": "create-diffusion-43", "exit": 0, "kind": "result", "ok": true, "stderr_bytes": 0, "stdout_bytes": 62, "stdout_sha256": "6b2322291ac5b9d5579bfcbdd2a63f700c696e49fa6befa01669665e5cdbb970"}
+{"arm": "gnu", "case": "create-diffusion-61", "kind": "attempt"}
+{"arm": "gnu", "case": "create-diffusion-61", "exit": 0, "kind": "result", "ok": true, "stderr_bytes": 0, "stdout_bytes": 62, "stdout_sha256": "fec7b0c034194821e58a708b1ea53f0831f2b1389db2c71f8e9b54550d60ee5c"}
+{"arm": "gnu", "case": "hello", "kind": "attempt"}
+{"arm": "gnu", "case": "hello", "exit": 0, "fuel": [70], "kind": "result", "ok": true, "stderr_bytes": 0, "stdout_bytes": 94, "stdout_sha256": "629c4b39e33e5924d1cb116944a350e5f29995e640cba0ddf1192e9e687f9fb4"}
+{"arm": "gnu", "case": "diffusion", "kind": "attempt"}
+{"arm": "gnu", "case": "diffusion", "exit": 0, "fuel": [20552179, 20552179, 20552179, 20552179], "kind": "result", "ok": true, "stderr_bytes": 0, "stdout_bytes": 485, "stdout_sha256": "58a4b1ef7b16e59876e9f31270fead73071cc438f6497a0c98a9cef4b04a0075"}
+{"arm": "musl", "case": "hello", "kind": "attempt"}
+{"arm": "musl", "case": "hello", "exit": 0, "fuel": [70], "kind": "result", "ok": true, "stderr_bytes": 0, "stdout_bytes": 94, "stdout_sha256": "629c4b39e33e5924d1cb116944a350e5f29995e640cba0ddf1192e9e687f9fb4"}
+{"arm": "musl", "case": "diffusion", "kind": "attempt"}
+{"arm": "musl", "case": "diffusion", "exit": 0, "fuel": [20552179, 20552179, 20552179, 20552179], "kind": "result", "ok": true, "stderr_bytes": 0, "stdout_bytes": 485, "stdout_sha256": "58a4b1ef7b16e59876e9f31270fead73071cc438f6497a0c98a9cef4b04a0075"}

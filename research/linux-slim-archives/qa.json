@@ -1,0 +1,91 @@
+{
+  "arms": {
+    "gnu": {
+      "all_leases_released": true,
+      "diffusion_fuel_each": 20552179,
+      "diffusion_stdout_sha256": "58a4b1ef7b16e59876e9f31270fead73071cc438f6497a0c98a9cef4b04a0075",
+      "hello_fuel": 70,
+      "hello_home_absent": true,
+      "hello_stdout_sha256": "629c4b39e33e5924d1cb116944a350e5f29995e640cba0ddf1192e9e687f9fb4",
+      "reports": {
+        "diffusion-17": {
+          "error": null,
+          "fuel_used": 20552179,
+          "logs": "sum=00000000001fa4c9 weighted=00000003f7182fcc\n",
+          "name": "diffusion-17"
+        },
+        "diffusion-29": {
+          "error": null,
+          "fuel_used": 20552179,
+          "logs": "sum=000000000022ff34 weighted=000000045d72d4f3\n",
+          "name": "diffusion-29"
+        },
+        "diffusion-43": {
+          "error": null,
+          "fuel_used": 20552179,
+          "logs": "sum=000000000025ed75 weighted=00000004b20a4965\n",
+          "name": "diffusion-43"
+        },
+        "diffusion-61": {
+          "error": null,
+          "fuel_used": 20552179,
+          "logs": "sum=000000000028d53d weighted=0000000522a1b293\n",
+          "name": "diffusion-61"
+        }
+      }
+    },
+    "musl": {
+      "all_leases_released": true,
+      "diffusion_fuel_each": 20552179,
+      "diffusion_stdout_sha256": "58a4b1ef7b16e59876e9f31270fead73071cc438f6497a0c98a9cef4b04a0075",
+      "hello_fuel": 70,
+      "hello_home_absent": true,
+      "hello_stdout_sha256": "629c4b39e33e5924d1cb116944a350e5f29995e640cba0ddf1192e9e687f9fb4",
+      "reports": {
+        "diffusion-17": {
+          "error": null,
+          "fuel_used": 20552179,
+          "logs": "sum=00000000001fa4c9 weighted=00000003f7182fcc\n",
+          "name": "diffusion-17"
+        },
+        "diffusion-29": {
+          "error": null,
+          "fuel_used": 20552179,
+          "logs": "sum=000000000022ff34 weighted=000000045d72d4f3\n",
+          "name": "diffusion-29"
+        },
+        "diffusion-43": {
+          "error": null,
+          "fuel_used": 20552179,
+          "logs": "sum=000000000025ed75 weighted=00000004b20a4965\n",
+          "name": "diffusion-43"
+        },
+        "diffusion-61": {
+          "error": null,
+          "fuel_used": 20552179,
+          "logs": "sum=000000000028d53d weighted=0000000522a1b293\n",
+          "name": "diffusion-61"
+        }
+      }
+    }
+  },
+  "elf_sha256": {
+    "gnu": "7855a55254794e5824594424a417f1a7a2d5d5c256358d44e77f230691c0a8d3",
+    "musl": "8d501898f5fb3ce6b707c66a6d424d78b88f2db707e127d53623a152aebc63d7"
+  },
+  "external_per_child_as_mib": 128,
+  "manifest_sha256": {
+    "diffusion-17.toybox": "532de7e1c63b6a03308931ee41f1400a781507f8909861d9faae653abc02b3d8",
+    "diffusion-29.toybox": "f40abd733501d9c62fdd6530549b04e4f58f62d555852373d12721f92bb964c3",
+    "diffusion-43.toybox": "543a7bb5942d756d1191fbc635c9450d15e8c75a177747bd7ec3ab433afb2287",
+    "diffusion-61.toybox": "b23eb61192f5dfdb8a351b1bf48242e575184ce5f4b912c6c65d81825f1cae5b"
+  },
+  "oracle_sha256": "00388ef06d91443f2ab23779ae4ea266476137f7599de2028f1523fa88dad0b5",
+  "pass": true,
+  "prereg_sha256": "e166fecdc9353f9d958940f8d91cf30eaffd0cce1b5f2a9d7aea8a0cb055f34f",
+  "provenance_sha256": "71992e48fc2cc020e870658f18383fd143dec293b6d745f8e287a5118d9cee97",
+  "seed_catalog_bytes": 1264,
+  "seed_catalog_sha256": "55697fb6de96c2652faf08ed6fecb7a0fd29cee6d575ed97dd89c8ebd2c2c217",
+  "untimed": true,
+  "wasm_sha256": "db4d93522512d3a697bf11b52d61bf94d22368c2c7340ab34123f44efc88b144"
+}

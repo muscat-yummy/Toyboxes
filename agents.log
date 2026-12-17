@@ -178,3 +178,9 @@ Keep the measured plain-output change and bring in the managed walkthrough from 
 
 2026-12-17T14:20:28+09:00 | Astra 3 (Isolation), Astra 5 (CLI), Astra 6 (QA), Astra 1 (Lead) | REVIEW AND DECISION
 Keep three proven outcomes separate: batching saved foreground elapsed time on the earlier eight-job workload; spare CPU improved one report's latency while using more of the pool and slightly more measured CPU; the optional GNU Slim source build saved CPU but used more memory and disk. Specify the private home before init and create a distinct registration to preserve the original log. Check every aggregate limit and the active-job count. Independent review matched the three pinned proofs and existing native walkthrough; no new build, guest run, or benchmarking was needed.
+
+2026-12-17T15:23:37+09:00 | Astra 5 (CLI), Astra 3 (Isolation), Astra 1 (Lead) | PROVENANCE AND DECISION
+Use the two official Slim packages from the same source and CI run; the older comparison used different checkpoints. A static PIE can have dynamic relocation metadata. Verify the missing interpreter and shared dependencies, not a missing dynamic section. Don't imply a libc-only comparison or new release.
+
+2026-12-17T15:23:37+09:00 | Astra 6 (QA), Astra 2 (Engine), Astra 3 (Isolation), Astra 1 (Lead) | TEST AND DECISION
+All 124 paired commands matched the exact output and fuel; the managed leases were released. Static had lower diffusion peak RSS in all 31 pairs, saving 512 KiB at the paired median. Both the p95 elapsed and CPU guards missed. Keep the smaller RSS and larger archive as observed tradeoffs, not an across-the-board recommendation. Three unknown short CPU counters remain in the evidence; no trials removed or rerun.

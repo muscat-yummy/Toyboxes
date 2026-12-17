@@ -1,0 +1,60 @@
+{
+  "arms": {
+    "gnu": {
+      "artifact_id": 17083109140,
+      "build_sha256": "0c673419cb3b3b2a450b8a104445e649ee4d22b73ef3a57501b97890e40a55bd",
+      "elf_sha256": "7855a55254794e5824594424a417f1a7a2d5d5c256358d44e77f230691c0a8d3",
+      "elf_size": 1956744,
+      "hosted_linkage_report_sha256": "1f969ebe002365614ece8b6fb6c54dbfd1ab3d7ff708a269e00dbe7982709f67",
+      "inner_sha256": "dc7cea8667e4a0e55a6bafe8138e4ce3f3fc6c451e0b75ce69664fee3daba86d",
+      "inner_size": 3849418,
+      "job_id": 154071747187,
+      "outer_sha256": "2ae139f202e3cad63be64edd48a3038e4159b7deb28e62b1dcd49618c01776c6",
+      "outer_size": 8079097,
+      "package_sha256": "8908398bb788b492e7b172673d10d0e7ec862bb16fe9e4890ff6c1e4ba63f08c",
+      "sidecar_sha256": "c04f01935fa90cf4ba308a1dc4ec1a675fadb9e9d9cbf4aec4bcc19aa646085d",
+      "static_elf": {
+        "interpreter": "/lib64/ld-linux-x86-64.so.2",
+        "max_glibc": "GLIBC_2.34",
+        "needed": [
+          "libc.so.6",
+          "libgcc_s.so.1"
+        ],
+        "rpath_or_runpath": false
+      },
+      "target": "x86_64-unknown-linux-gnu",
+      "variant": "slim"
+    },
+    "musl": {
+      "artifact_id": 17083964028,
+      "build_sha256": "7e83baa450fd993467eb4ae2a24c0bb10d35c4b3cb3b0eef17675e2005070fe6",
+      "elf_sha256": "8d501898f5fb3ce6b707c66a6d424d78b88f2db707e127d53623a152aebc63d7",
+      "elf_size": 2052352,
+      "hosted_linkage_report_sha256": "4712d91f1345bb3022e340236dc487f4977b36c9c0100097312a7d23e8326cda",
+      "inner_sha256": "80129282f4a311caddba34007481a64821481d039c57a97bb35e6ac2c6b05777",
+      "inner_size": 4000928,
+      "job_id": 154071746751,
+      "outer_sha256": "7186444995d458bf2fd5325d3508d41a7ae07074d742f8945b6c545a8b99064e",
+      "outer_size": 4006249,
+      "package_sha256": "3bfc207c60ae81f25bc947f525cf52daf6707376bcf258f755ce5a56f45e92cc",
+      "sidecar_sha256": "b9fce8559008f01b7749f578824f76787c98660f6e05b3fd646711f2385481c9",
+      "static_elf": {
+        "interpreter": null,
+        "max_glibc": null,
+        "needed": [],
+        "rpath_or_runpath": false
+      },
+      "target": "x86_64-unknown-linux-musl",
+      "variant": "slim"
+    }
+  },
+  "native_execution": false,
+  "run_id": 49983045533,
+  "rustc": "1.100.1",
+  "rustc_commit": "20ddd01716a87c0fcf06ae4752d85a4abc15bcdf",
+  "shared_fixtures_sha256": {
+    "hello.toybox": "b704703a1558a951cf6cee8d2f7cc362d21ab684afc7cf8cb7ae0b52554dda1b",
+    "hello.wasm": "a62bd9bea6a738f741876f9ef579574e5d63cdcc82ae638a84e4b494e9e0eba5"
+  },
+  "source_commit": "9ccf4a2c2d19941fb60e67e926baffef5f2c81a8"
+}
