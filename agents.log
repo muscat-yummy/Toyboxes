@@ -196,3 +196,6 @@ The earlier native Windows walkthrough explicitly unset the detached guest, and 
 
 2026-12-17T18:22:53+09:00 | Astra 6 (QA), Astra 2 (Engine), Astra 1 (Lead) | GATE
 Stage only the verified PE, guest, manifest and script. After root approves the review branch, run one unchanged private-file report in owned scratch with a fresh absent pool. Check exact output and fuel and untouched files; log success only after cleanup. Local static intake and parser checks are complete, but no Windows report has run. Do not claim a memory or provider result.
+
+2026-12-17T21:20:33+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 5 (CLI), Astra 6 (QA), Astra 1 (Lead) | REVIEW AND DECISION
+A retained Windows process handle is not a documented promise that memory peaks remain available after exit. Do not infer a peak from polling a short command or substitute Job Object accounting. Count the exact official Windows package contents instead: for a fresh Python setup, bundled Default has 38,994 fewer extracted file bytes than separate Slim plus Pack 1. Keep every notice and sample, distinguish canonical ZIPs from the Actions wrappers, and do not call this RAM or repeat the native report.
