@@ -2,7 +2,7 @@ name: ToyBoxes
 
 on:
   push:
-    branches-ignore: [review/windows-detached-pack-check]
+    branches-ignore: [review/windows-detached-pack-check, research/windows-plain-output]
     tags: ["**"]
   pull_request:
   workflow_dispatch:

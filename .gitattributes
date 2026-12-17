@@ -14,3 +14,8 @@ toolchain-notices/*.txt text eol=lf
 # Preserve exact source hashes in the detached-pack proof workflow.
 /scripts/prepare-windows-detached-pack-review.py text eol=lf
 /scripts/check-windows-detached-pack-review.py text eol=lf
+
+# Preserve the exact reviewed Windows output-study inputs.
+/research/windows-plain-output/prereg.md text eol=lf
+/scripts/build-windows-plain-pair.py text eol=lf
+/scripts/bench-windows-plain-output.py text eol=lf

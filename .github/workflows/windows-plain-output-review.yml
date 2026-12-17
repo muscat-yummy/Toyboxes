@@ -1,0 +1,122 @@
+name: Native Windows plain output comparison
+on:
+  push:
+    branches: [research/windows-plain-output]
+permissions:
+  contents: read
+
+jobs:
+  windows-plain-output:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: 9ae7c3bac47094cbcfc39e7abbec097a3c6b34c3
+          fetch-depth: 2
+          path: exact-renderer-source
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Verify scope and create private working folders
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REPOSITORY -ine 'muscat-yummy/ToyBoxes' -or $env:RUNNER_OS -cne 'Windows' -or
+              $env:RUNNER_ARCH -cne 'X64' -or $env:GITHUB_REF -cne 'refs/heads/research/windows-plain-output' -or
+              $env:GITHUB_RUN_ATTEMPT -ne '1') { throw 'Wrong review scope or repeated attempt.' }
+          $checkedOut = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $checkedOut -cne $env:GITHUB_SHA) { throw 'Wrong review checkout.' }
+          $prereg = (Get-FileHash -LiteralPath 'research/windows-plain-output/prereg.md' -Algorithm SHA256).Hash
+          if ($prereg -ine 'a93012801ead29d32b6555a62581d5f03495eecd4d4b8b50a7f45d81d475902b') { throw 'Wrong preregistration.' }
+          $owned = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N'))
+          $null = New-Item -ItemType Directory -Path $owned
+          "PLAIN_REVIEW_OWNED=$owned" >> $env:GITHUB_ENV
+          $null = New-Item -ItemType Directory -Path (Join-Path $owned 'build')
+          $null = New-Item -ItemType Directory -Path (Join-Path $owned 'evidence')
+      - name: Install the exact matched Rust toolchain
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Rust toolchain unavailable.' }
+      - name: Verify exact source pair and build both fresh Slim executables
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $owned = $env:PLAIN_REVIEW_OWNED
+          $build = Join-Path $owned 'build'
+          python scripts/build-windows-plain-pair.py --source (Join-Path $env:GITHUB_WORKSPACE 'exact-renderer-source') --scratch $build
+          if ($LASTEXITCODE -ne 0) { throw 'Exact paired build failed; no timing started.' }
+          Copy-Item -LiteralPath (Join-Path $build 'build.json') -Destination (Join-Path $owned 'evidence/build.json')
+      - name: Check exact stdout and measure one native Windows pipe series
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $owned = $env:PLAIN_REVIEW_OWNED
+          $build = Join-Path $owned 'build'
+          $evidence = Join-Path $owned 'evidence'
+          $summary = Join-Path $evidence 'summary.json'
+          python scripts/bench-windows-plain-output.py --build-dir $build `
+            --station (Join-Path $build 'fixture/station-log.wasm') --station-log (Join-Path $build 'fixture/station-log.tsv') `
+            --hello (Join-Path $env:GITHUB_WORKSPACE 'exact-renderer-source/examples/hello.wasm') `
+            --receipt (Join-Path $evidence 'paired.jsonl') --summary $summary
+          if ($LASTEXITCODE -ne 0) { throw 'Native comparison incomplete; retain bounded receipts if present.' }
+          $result = Get-Content -Raw -LiteralPath $summary | ConvertFrom-Json
+          if ($result.conclusion -cnotin @('pass','no_go')) { throw 'Missing typed comparison conclusion.' }
+          "PLAIN_REVIEW_CONCLUSION=$($result.conclusion)" >> $env:GITHUB_ENV
+          "PLAIN_REVIEW_SUMMARY_SHA=$((Get-FileHash -LiteralPath $summary -Algorithm SHA256).Hash.ToLowerInvariant())" >> $env:GITHUB_ENV
+      - name: Check the bounded path-free evidence inventory
+        if: always() && env.PLAIN_REVIEW_OWNED != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:PLAIN_REVIEW_OWNED 'evidence'
+          $names = @('build.json','paired.jsonl','summary.json')
+          $root = Get-Item -LiteralPath $dir -Force
+          if (-not $root.PSIsContainer -or ($root.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid evidence directory.' }
+          $items = @(Get-ChildItem -LiteralPath $dir -Force)
+          foreach ($item in $items) {
+            if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                $item.Name -cnotin $names -or $item.Length -lt 1 -or $item.Length -gt 524288) { throw 'Invalid evidence member.' }
+          }
+          if ($items.Count -gt 0) { "PLAIN_REVIEW_SAFE_EVIDENCE=$dir" >> $env:GITHUB_ENV }
+      - name: Preserve only build and measurement receipts
+        if: always() && env.PLAIN_REVIEW_SAFE_EVIDENCE != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-plain-output-evidence
+          path: ${{ env.PLAIN_REVIEW_SAFE_EVIDENCE }}
+          if-no-files-found: error
+          retention-days: 14
+      - name: Clean only the owned working directory
+        if: always() && env.PLAIN_REVIEW_OWNED != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $owned = [IO.Path]::GetFullPath($env:PLAIN_REVIEW_OWNED)
+          $temp = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd([IO.Path]::DirectorySeparatorChar)
+          if ([IO.Path]::GetDirectoryName($owned) -ine $temp -or
+              [IO.Path]::GetFileName($owned) -cnotmatch '^[0-9a-f]{32}$') { throw 'Wrong cleanup root.' }
+          $pending = [Collections.Generic.Stack[string]]::new()
+          $pending.Push($owned)
+          while ($pending.Count -gt 0) {
+            $path = $pending.Pop()
+            $node = Get-Item -LiteralPath $path -Force
+            if ($node.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected cleanup reparse point.' }
+            if ($node.PSIsContainer) {
+              foreach ($child in (Get-ChildItem -LiteralPath $path -Force)) { $pending.Push($child.FullName) }
+            } elseif ($path -eq $owned) { throw 'Invalid cleanup root.' }
+          }
+          Remove-Item -LiteralPath $owned -Force -Recurse
+          if (Test-Path -LiteralPath $owned) { throw 'Owned directory cleanup incomplete.' }
+      - name: Print the completed-series marker
+        if: success()
+        shell: pwsh
+        run: |
+          if ($env:PLAIN_REVIEW_CONCLUSION -cnotin @('pass','no_go') -or
+              $env:PLAIN_REVIEW_SUMMARY_SHA -cnotmatch '^[0-9a-f]{64}$') { throw 'Missing sealed result.' }
+          Write-Output "WINDOWS_PLAIN_OUTPUT_STUDY review=$env:GITHUB_SHA baseline=04c1011081bc0a1dcd077896f5c360cd15cc5f05 candidate=9ae7c3bac47094cbcfc39e7abbec097a3c6b34c3 prereg=a93012801ead29d32b6555a62581d5f03495eecd4d4b8b50a7f45d81d475902b summary=$env:PLAIN_REVIEW_SUMMARY_SHA conclusion=$env:PLAIN_REVIEW_CONCLUSION cleaned=true"

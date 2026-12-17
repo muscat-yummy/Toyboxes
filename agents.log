@@ -196,3 +196,6 @@ The earlier native Windows walkthrough explicitly unset the detached guest, and 
 
 2026-12-17T18:22:53+09:00 | Astra 6 (QA), Astra 2 (Engine), Astra 1 (Lead) | GATE
 Stage only the verified PE, guest, manifest and script. After root approves the review branch, run one unchanged private-file report in owned scratch with a fresh absent pool. Check exact output and fuel and untouched files; log success only after cleanup. Local static intake and parser checks are complete, but no Windows report has run. Do not claim a memory or provider result.
+
+2026-12-17T19:21:11+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 6 (QA), Astra 1 (Lead) | PROVENANCE AND DECISION
+The Windows renderer and CLI parity tests ran, but the candidate's portable package job did not. Do not compare the earlier Windows artifact with an unmatched build. Rebuild the exact before and after trees on one native runner, keep the prior finite station report, require byte-exact pipe output and the short and JSON controls, and measure elapsed only. This review is staged, not a Windows performance result.
