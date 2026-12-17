@@ -9,6 +9,10 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+#[cfg(test)]
+#[path = "catalog_size_tests.rs"]
+mod size_tests;
+
 const VERSION: u16 = 1;
 const MAX_CATALOG: usize = 6 << 20;
 const MAX_ROWS: usize = 64;
@@ -55,6 +59,27 @@ impl Row {
 fn invalid() -> Error {
     Error::new("E_STATE", "invalid or unsupported pool state")
 }
+#[derive(Default)]
+struct EncodedSize(usize);
+
+impl Write for EncodedSize {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 = self.0.saturating_add(bytes.len());
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn encoded_spec_len(spec: &Spec) -> Result<usize> {
+    // Count the complete compact encoding without retaining the bytes.
+    let mut size = EncodedSize::default();
+    serde_json::to_writer(&mut size, spec).map_err(|_| invalid())?;
+    Ok(size.0)
+}
+
 pub(super) fn missing() -> Error {
     Error::new("E_NOT_FOUND", "unknown sandbox")
 }
@@ -88,9 +113,7 @@ impl Catalog {
         if self.rows.iter().any(|r| r.spec.name == spec.name) {
             return Err(Error::new("E_EXISTS", "sandbox name already registered"));
         }
-        if self.rows.len() >= MAX_ROWS
-            || serde_json::to_vec(&spec).map_err(|_| invalid())?.len() > 65536
-        {
+        if self.rows.len() >= MAX_ROWS || encoded_spec_len(&spec)? > 65536 {
             return Err(Error::new(
                 "E_SIZE",
                 "catalog limit: 64 entries, 64 KiB per encoded spec",

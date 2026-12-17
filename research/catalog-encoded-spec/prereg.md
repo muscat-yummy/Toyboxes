@@ -1,0 +1,9 @@
+# Managed registration size check: allocation proof
+
+Predata baseline: `d1953afbdf2e386953c74518c0b1833d3ce119a5`, tree `6594f341ca61b7750d1f4fe7a2f1b4055a2afa51`. `Catalog::insert` serializes each attempted new `Spec` into a temporary JSON Vec only to compare its length with 65,536. Full-catalog read/commit buffers and managed Batch ownership (studied separately) are not changed.
+
+Proposal: use the same compact serde_json serialization with an infallible counting `std::io::Write` sink, without storing serialized data. Each write reports its full input consumed; count saturates only beyond `usize::MAX`, which is not reachable with validated Spec limits. Run the entire serializer before comparing with the existing ceiling. Keep duplicate precedence, 64-row short circuit, mapping serializer errors to E_STATE, exact E_SIZE text, empty-pool capacity checks, row and transaction state, guard ordering and all catalog file bytes unchanged.
+
+Acceptance: a separate test using the original serializer-to-Vec as byte-length oracle, normal validated registration paths, UTF-8 and escaped JSON data; exact 65,535 / 65,536 / 65,537 byte cases; duplicate/full/size/pool ordering and no mutation on refusal. Targeted GNU/Linux Default and no-default-feature Slim. If source review or tests disprove equivalence, stop and retain baseline. No new runtime authority or format, schema, budget, validation, logging, ownership, cleanup, serialization settings, or package change.
+
+Report only a source-backed allocation proof: for one fixed, finite station configuration with explicit UTF-8 settings, record the old temporary serialized byte length (a lower bound on that Vec's capacity), count it identically without storing bytes, and note that the real later catalog encoding still allocates. Boundary and control inputs test policy, not workload performance. No time, peak-memory/RSS, allocator-wide, other-OS, or hosting comparison is authorized in this lane.

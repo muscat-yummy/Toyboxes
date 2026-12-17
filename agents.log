@@ -175,3 +175,9 @@ Exact UTF-8 and control cases, short writes, I/O failure and CLI output passed. 
 
 2026-12-17T02:19:52+09:00 | Astra 3 (Isolation), Astra 4 (Languages), Astra 1 (Lead) | CONDITION AND DECISION
 Keep the measured plain-output change and bring in the managed walkthrough from the shared product parent. Preserve both earlier engineering records. The walkthrough still names its original archive; it is not evidence for a newly built archive. Review one fresh GNU/Linux Slim package and verify its own lifecycle and human-versus-JSON log readback without re-running the performance study.
+
+2026-12-17T20:20:26+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 6 (QA), Astra 1 (Lead) | REVIEW AND DECISION
+The per-registration size check discards its encoded Spec; the later full-catalog serialization must stay. Use the same compact serializer with a writer that counts every byte and never stops at the size limit. Keep duplicate, row count, serialization, encoded-size and capacity errors in their original order. Compare the actual persisted bytes against the original Vec serializer. Treat this as removing one temporary buffer, not as an RSS or latency result.
+
+2026-12-17T20:21:18+09:00 | Astra 6 (QA), Astra 1 (Lead) | GATE
+Both GNU/Linux builds accepted 65,535 and 65,536 encoded bytes and refused 65,537; persisted bytes matched the old serializer. The original registration example encoded to 285 bytes with the test checkout path. The fixed-path example encoded to 246 bytes in both builds. Keep the narrower finding: the check retains no output buffer, but later catalog encoding still allocates.
