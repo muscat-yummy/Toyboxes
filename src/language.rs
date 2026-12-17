@@ -19,11 +19,14 @@ pub(crate) enum Loaded {
     },
 }
 
+pub(crate) fn read_wasm_entry(spec: &Spec) -> Result<Vec<u8>> {
+    read_capped(&spec.entry, module_cap(spec))
+}
+
 pub(crate) fn load(spec: &Spec) -> Result<Loaded> {
-    let cap = module_cap(spec);
     match spec.runtime {
         Runtime::Wasm => Ok(Loaded::Owned {
-            wasm: read_capped(&spec.entry, cap)?,
+            wasm: read_wasm_entry(spec)?,
             source: Vec::new(),
         }),
         Runtime::Python => {
@@ -36,7 +39,7 @@ pub(crate) fn load(spec: &Spec) -> Result<Loaded> {
             }
             load_python(
                 source,
-                cap,
+                module_cap(spec),
                 env::var_os("TOYBOXES_PYTHON").map(PathBuf::from),
             )
         }

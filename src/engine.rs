@@ -288,6 +288,24 @@ struct PreparedModule {
 }
 
 impl PreparedModule {
+    fn prepare(spec: &Spec, wasm: &[u8], source: &[u8], profile: GuestProfile) -> Result<Self> {
+        Self::validate_input(spec, wasm, source, profile)?;
+        Self::compile(wasm, profile)
+    }
+
+    fn validate_input(
+        spec: &Spec,
+        wasm: &[u8],
+        source: &[u8],
+        profile: GuestProfile,
+    ) -> Result<()> {
+        spec.validate()?;
+        if wasm.len() > isolation::module_cap(spec) || source.len() > isolation::source_cap(spec) {
+            return Err(Error::new("E_SIZE", "guest input exceeds its size limit"));
+        }
+        preflight::check(wasm, spec, profile)
+    }
+
     fn compile(wasm: &[u8], profile: GuestProfile) -> Result<Self> {
         let mut config = Config::default();
         config
@@ -314,6 +332,10 @@ impl PreparedModule {
             uses_host,
         })
     }
+}
+
+pub(crate) fn check_wasm_preparation(spec: &Spec, wasm: &[u8]) -> Result<()> {
+    PreparedModule::prepare(spec, wasm, &[], GuestProfile::Wasm).map(drop)
 }
 
 /// A preparation scope for one admitted batch. Only the compiled-in Python
@@ -373,9 +395,8 @@ impl Machine {
         } else {
             profile
         };
-        Self::validate_input(spec, &wasm, &source, profile)?;
         // Files and connected jobs always get an independent engine.
-        let prepared = PreparedModule::compile(&wasm, profile)?;
+        let prepared = PreparedModule::prepare(spec, &wasm, &source, profile)?;
         drop(wasm);
         Self::instantiate(
             spec,
@@ -402,7 +423,7 @@ impl Machine {
         let profile = GuestProfile::Python;
         // Do this even on a hit: the effective initial-memory limit and
         // input envelope are properties of this job, not of the compiled code.
-        Self::validate_input(spec, wasm, &source, profile)?;
+        PreparedModule::validate_input(spec, wasm, &source, profile)?;
         let prepared = match &mut batch.interpreter {
             Some(prepared) => prepared,
             None => {
@@ -421,19 +442,6 @@ impl Machine {
             #[cfg(feature = "connected-io")]
             None,
         )
-    }
-
-    fn validate_input(
-        spec: &Spec,
-        wasm: &[u8],
-        source: &[u8],
-        profile: GuestProfile,
-    ) -> Result<()> {
-        spec.validate()?;
-        if wasm.len() > isolation::module_cap(spec) || source.len() > isolation::source_cap(spec) {
-            return Err(Error::new("E_SIZE", "guest input exceeds its size limit"));
-        }
-        preflight::check(wasm, spec, profile)
     }
 
     fn instantiate(

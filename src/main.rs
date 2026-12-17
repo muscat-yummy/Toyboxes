@@ -10,7 +10,9 @@ use std::env;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use toyboxes::{Error, Limits, Managed, Record, Report, Result, Stats, config};
+use toyboxes::{
+    Error, Limits, Managed, Record, Report, Result, Stats, check_wasm_manifest, config,
+};
 
 const HELP: &str = "\
 ToyBoxes - run a guest locally
@@ -18,6 +20,7 @@ ToyBoxes - run a guest locally
   toyboxes run FILE [--memory 64MiB] [--storage 1MiB] [--cpu 0.25core] [--fuel N]
   toyboxes init [--memory 128MiB] [--storage 8MiB] [--cpu 1core]
   toyboxes check-config FILE.toybox [--details]  (settings and entry metadata only)
+  toyboxes check-wasm FILE.toybox  (preparation checks, no instantiation or run)
   toyboxes doctor  (local configuration summary; no guest runs)
   toyboxes create FILE.toybox
   toyboxes start NAME [NAME...]
@@ -37,7 +40,10 @@ Add --json for one response on stdout. Other options: --help, --version.";
 #[serde(untagged)]
 enum Output {
     Text(String),
-    Action { action: &'static str, name: String },
+    Action {
+        action: &'static str,
+        name: String,
+    },
     Pool(Limits),
     List(Vec<Record>),
     Stats(Stats),
@@ -45,6 +51,11 @@ enum Output {
     Reports(Vec<Report>),
     Doctor(doctor::Diagnosis),
     ManifestDetails(manifest_details::ManifestDetails),
+    WasmCheck {
+        schema_version: u8,
+        scope: &'static str,
+        runtime: &'static str,
+    },
 }
 
 #[derive(Serialize)]
@@ -84,6 +95,10 @@ impl Output {
             Self::Text(text) => plain(out, text)?,
             Self::Doctor(diagnosis) => diagnosis.print(out)?,
             Self::ManifestDetails(details) => details.print(out)?,
+            Self::WasmCheck { .. } => writeln!(
+                out,
+                "Wasm preparation checks passed; guest not instantiated or run"
+            )?,
             Self::StatsDetails(details) => details.print(out)?,
             Self::Action { action, name } => writeln!(out, "{action}: {name}")?,
             Self::Pool(limits) => writeln!(
@@ -175,12 +190,21 @@ fn execute(args: &[String]) -> Result<Output> {
     let Some((command, rest)) = args.split_first() else {
         return Ok(Output::Text(HELP.into()));
     };
-    // Read-only diagnostics must not require or initialize a managed home.
+    // These diagnostics must not require or initialize a managed home.
     match (command.as_str(), rest) {
         ("help" | "-h" | "--help", []) => return Ok(Output::Text(HELP.into())),
         ("-V" | "--version", []) => return Ok(Output::Text(env!("CARGO_PKG_VERSION").into())),
         ("doctor", []) => return Ok(Output::Doctor(doctor::Diagnosis::collect())),
         ("doctor", _) => return Err(usage("doctor takes no arguments")),
+        ("check-wasm", [file]) if !file.starts_with('-') => {
+            check_wasm_manifest(Path::new(file))?;
+            return Ok(Output::WasmCheck {
+                schema_version: 1,
+                scope: "wasm_preparation",
+                runtime: "wasm",
+            });
+        }
+        ("check-wasm", _) => return Err(usage("check-wasm needs one .toybox manifest")),
         ("check-config", [file, flag]) if flag == "--details" => {
             let spec = config::load(Path::new(file))?;
             return Ok(Output::ManifestDetails(

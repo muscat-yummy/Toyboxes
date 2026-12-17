@@ -187,3 +187,9 @@ Show the remaining configured resources, not a prediction that start will work. 
 
 2026-12-18T03:20:53+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
 The owned test pool had spare memory and storage while the last millicore was reserved. Details showed that distinction, a second start returned E_POOL, and a normal stop restored the full allowance. Default and Slim passed the targeted checks, including exact legacy bytes and bad flags. No OS measurements or platform claims beyond the local Linux runs.
+
+2026-12-18T06:21:12+09:00 | Astra 2 (Engine), Astra 3 (Isolation), Astra 5 (CLI), Astra 6 (QA), Astra 1 (Lead) | REVIEW AND DECISION
+A manifest can pass its settings check while the module bytes or entry ABI fail. Reuse the real eager preparation path once and discard the result before creating any Store. Keep Python selection and every pool operation out of the checker. Report the ordinary error code with a fixed message, not raw parser or host details.
+
+2026-12-18T06:21:12+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
+Default and Slim accepted the two shipped Wasm manifests and a valid body containing a trap instruction, without invoking it. A held pool lock did not obstruct the checker and its files stayed unchanged. Ordinary type, entry, import, memory, config and usage refusals were tested; the legacy diagnostics passed. Preparation is not a promise that a guest will run.

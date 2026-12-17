@@ -22,6 +22,7 @@ arbitrary manifests as guest data.
 | `init [--memory 128MiB] [--storage 8MiB] [--cpu 1core]` | Use a new or empty dedicated directory. Existing pools are never overwritten. CPU capacity is 1 to 64000 millicores. |
 | `doctor` | Report runtime selection and pool metadata without loading a guest, opening state, or recovering leases. |
 | `check-config FILE.toybox [--details]` | Check settings and entry file metadata without loading a guest or opening state. Add `--details` for the effective settings. |
+| `check-wasm FILE.toybox` | Check Wasm module preparation and the guest ABI without instantiating or running the guest. |
 | `create FILE.toybox` | Save a validated settings snapshot and absolute entry path. Does not copy or compile the guest. |
 | `start NAME [NAME...]` | Admit all listed guests as one batch and run them in the foreground. |
 | `stop NAME` | Request cancellation at a scheduler boundary. No effect if registered but inactive. |
@@ -210,6 +211,31 @@ that a pool has room for it. Use [`doctor`](#read-only-diagnostics) to see
 local runtime selection and pool metadata, or `stats` to inspect a managed
 pool's configured capacity and current reservations.
 
+### Check Wasm preparation without running it
+
+```sh
+toyboxes check-wasm examples/receipt.toybox
+toyboxes check-wasm examples/receipt.toybox --json
+```
+
+Use a trusted manifest and entry file. Unlike `check-config`, which
+checks settings and entry metadata, `check-wasm` reads the Wasm bytes
+under the same size cap as `run`, then uses the normal eager compilation
+and module ABI checks. This does real preparation work on the host.
+Guest fuel does not meter that work, and success is not a host RAM
+guarantee.
+
+The command does not create a Store or an instance, execute a guest,
+or open the pool, obtain leases, or recover abandoned jobs. It rejects
+non-Wasm manifests after config validation, which may inspect the entry's
+metadata. It does not read Python source bytes or select a Python runtime.
+
+Plain success is `Wasm preparation checks passed; guest not instantiated or run`.
+A failure retains the applicable error code with a sanitized preparation
+message and no `data`. Success does not guarantee admission, safety,
+successful instantiation, or runtime I/O behavior. A later `run` or
+`start` re-reads the file and makes its own checks.
+
 ## JSON
 
 With `--json` the CLI writes one JSON object to stdout. Logs are embedded
@@ -231,6 +257,7 @@ termination or a broken output stream may prevent a response.
 | `doctor` | Versioned, path-free diagnosis; see below. |
 | `list` | Array of `{name,entry,runtime,limits,state,fuel_used,error}` |
 | `check-config FILE.toybox --details` | Versioned effective settings; see below. |
+| `check-wasm FILE.toybox` | `{"schema_version":1,"scope":"wasm_preparation","runtime":"wasm"}` on success only. |
 | `check-config FILE.toybox`, `logs`, `--help`, `--version` | String |
 
 ### Stats details JSON v1
