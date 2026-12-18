@@ -343,6 +343,22 @@ impl Managed {
         discard(&self.sidecar(name, "stop"))?;
         Ok(lease)
     }
+    /// Change the capacity of an initialized idle pool, preserving its registrations.
+    /// Each registration must still fit the proposed empty pool.
+    pub fn resize(&self, new_capacity: Limits) -> Result<()> {
+        let proposed = Pool::new(new_capacity)?;
+        self.transaction(true, |db| {
+            if db.rows.iter().any(|row| row.active() || row.transient) {
+                return Err(busy());
+            }
+            for row in &db.rows {
+                drop(proposed.reserve(&row.spec.name, row.spec.limits)?);
+            }
+            db.capacity = new_capacity;
+            Ok(())
+        })
+    }
+
     /// Serialize cooperating clients only. Drop the lock before compilation,
     /// metered guest code, sleeping, or waiting for a restart.
     pub(super) fn transaction<T>(

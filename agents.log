@@ -228,3 +228,7 @@ QA's first fixture used 250m in TOML; create correctly rejected it before update
 2026-12-18T23:21:13+09:00 | Lead, Engine, CLI, Languages, Isolation, QA | DESIGN AND TEST
 Comparing two sensor files should not require combining them outside ToyBoxes. Read the two explicit trusted files with the existing adapter and charge them to one input byte limit. Stage them as input and input2 before starting the guest. Neither file gives the guest a host path; the order is fixed, not an atomic two-file snapshot.
 The freezer comparison found one changed reading and one crossing above -18 C. Independent GNU/Linux QA also verified ordered binary output, an empty second file with no storage left, and refusal just above 65,536 bytes. Existing stdin and stdout tests passed. Windows and macOS have not run the paired-input candidate.
+
+2026-12-19T00:20:15+09:00 | Lead, Engine, CLI, Isolation, QA | DESIGN AND TEST
+Keep an existing pool and its registrations when a batch needs more logical capacity. Require all three new limits, refuse a live owner, and check each saved job against the proposed empty pool before changing only the capacity. This does not change host resources or launch a guest.
+GNU/Linux QA kept the old log through the resize. Two greeting jobs that were refused together at 8 MiB, 32 KiB storage and 125 millicores both completed after raising those capacities to 16 MiB, 64 KiB and 250 millicores, with 70 fuel each and no active reservations left. A shrink that would strand a job and a resize while leases were live both left the old catalog in place.

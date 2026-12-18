@@ -23,6 +23,7 @@ ToyBoxes - run a guest locally
   toyboxes run FILE.toybox --input-stdin  (redirected finite input; Linux x86-64 and macOS arm64)
   toyboxes run FILE.toybox --output-stdout [--input-file HOST_FILE | --input-stdin]  (raw private output; redirect stdout)
   toyboxes init [--memory 128MiB] [--storage 8MiB] [--cpu 1core]
+  toyboxes resize --memory SIZE --storage SIZE --cpu SHARE
   toyboxes check-config FILE.toybox [--details]  (settings and entry metadata only)
   toyboxes check-wasm FILE.toybox  (preparation checks, no instantiation or run)
   toyboxes doctor  (local configuration summary; no guest runs)
@@ -50,6 +51,7 @@ enum Output {
         name: String,
     },
     Pool(Limits),
+    ResizedPool(Limits),
     List(Vec<Record>),
     Stats(Stats),
     StatsDetails(stats_details::StatsDetails),
@@ -112,6 +114,11 @@ impl Output {
             Self::Pool(limits) => writeln!(
                 out,
                 "Initialized: {} B memory, {} B storage, {} millicores",
+                limits.memory, limits.storage, limits.cpu
+            )?,
+            Self::ResizedPool(limits) => writeln!(
+                out,
+                "Resized: {} B memory, {} B storage, {} millicores",
                 limits.memory, limits.storage, limits.cpu
             )?,
             Self::List(records) => {
@@ -327,6 +334,28 @@ fn execute(args: &[String], streams: StreamMode) -> Result<Output> {
             options(flags, &mut limits, None, None, None)?;
             manager.init(limits)?;
             Output::Pool(limits)
+        }
+        ("resize", flags) => {
+            if flags.len() != 6
+                || !["--memory", "--storage", "--cpu"].iter().all(|required| {
+                    flags
+                        .iter()
+                        .step_by(2)
+                        .any(|flag| flag.as_str() == *required)
+                })
+            {
+                return Err(usage(
+                    "resize requires --memory, --storage, and --cpu once each",
+                ));
+            }
+            let mut capacity = Limits {
+                memory: 0,
+                storage: 0,
+                cpu: 0,
+            };
+            options(flags, &mut capacity, None, None, None)?;
+            manager.resize(capacity)?;
+            Output::ResizedPool(capacity)
         }
         ("run", [file, flags @ ..]) => {
             let path = Path::new(file);

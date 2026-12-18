@@ -20,6 +20,7 @@ arbitrary manifests as guest data.
 | Command | Effect |
 | --- | --- |
 | `init [--memory 128MiB] [--storage 8MiB] [--cpu 1core]` | Use a new or empty dedicated directory. Existing pools are never overwritten. CPU capacity is 1 to 64000 millicores. |
+| `resize --memory SIZE --storage SIZE --cpu SHARE` | Change the configured logical capacity of an existing idle pool. Specify all three limits. |
 | `doctor` | Report runtime selection and pool metadata without loading a guest, opening state, or recovering leases. |
 | `check-config FILE.toybox [--details]` | Check settings and entry file metadata without loading a guest or opening state. Add `--details` for the effective settings. |
 | `check-wasm FILE.toybox` | Check Wasm module preparation and the guest ABI without instantiating or running the guest. |
@@ -79,6 +80,32 @@ States: `created`, `running`, `stopping`, `succeeded`, `failed`, `stopped`,
 `interrupted`. A later catalog operation can recover an interrupted owner
 when its OS lease is free. Re-check `list` after a stop request. Status
 and logs are snapshots, not progress streams.
+
+### Resize an idle pool
+
+Use `stats --details` to check the current limits and active reservations.
+For example, two jobs requesting 48 MiB each can individually fit a
+64 MiB pool but not run together. If you intend to reserve 96 MiB for
+that batch, inspect the host separately and explicitly supply the new
+logical capacities. With a pool already configured for 8 MiB storage
+and 1 core, keep those limits by passing them again:
+
+```sh
+toyboxes resize --memory 96MiB --storage 8MiB --cpu 1core --json
+```
+
+All three flags are required, in any order. This changes the configured
+pool limits, not the host's available RAM, storage or CPU. It does not
+start a batch or promise admission: the batch must also fit the other
+resource and active-slot limits when you start it.
+
+The pool must already exist and have no active reservations; if it is
+active, the command returns `E_BUSY`. Each saved registration must fit
+the new empty pool individually; idle jobs are not summed. No guest
+files are read or run, and the resize itself retains existing logs.
+Normal catalog recovery can mark an abandoned execution interrupted.
+A later sidecar cleanup error can be reported after the resize commits;
+recheck `stats` before retrying.
 
 ### Update an inactive registration
 
@@ -414,7 +441,7 @@ termination or a broken output stream may prevent a response.
 | --- | --- |
 | `run`, `start`, `restart` | Array of `{name, fuel_used, logs, error}`. Error is null or `{code,message}`. Match by name, not order. |
 | `create`, `update`, `stop`, `remove` | `{action,name}` |
-| `init` | `{memory,storage,cpu}` in bytes, bytes and millicores |
+| `init`, `resize` | `{memory,storage,cpu}` in bytes, bytes and millicores |
 | `stats` | `{capacity,used,running}`; both capacity and used have the init shape |
 | `stats --details` | Versioned capacity, reservations and remaining headroom; see below. |
 | `doctor` | Versioned, path-free diagnosis; see below. |

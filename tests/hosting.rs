@@ -68,6 +68,10 @@ fn stop_peer_then_recover_after_owner_exit() {
     let catalog = test.dir.join("pool.json");
     let before = fs::read(&catalog).unwrap();
     assert_eq!(host.update("west", replacement).unwrap_err().code, "E_BUSY");
+    assert_eq!(fs::read(&catalog).unwrap(), before);
+    let mut larger = capacity;
+    larger.memory *= 2;
+    assert_eq!(host.resize(larger).unwrap_err().code, "E_BUSY");
     assert_eq!(fs::read(catalog).unwrap(), before);
     host.stop("west").unwrap();
     wait_for(&mut test.owner, &host, 1);
