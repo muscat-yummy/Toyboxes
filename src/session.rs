@@ -32,6 +32,11 @@ pub(crate) fn machines_with_error_context(
         .collect()
 }
 
+pub(crate) struct PrivateInputs {
+    pub primary: Vec<u8>,
+    pub auxiliary: Option<Vec<u8>>,
+}
+
 /// Embedded, in-process resource pool with no writable home directory.
 ///
 /// A session reads only explicitly configured host inputs. It persists neither
@@ -86,6 +91,19 @@ impl Session {
         spec: Spec,
         load_input: impl FnOnce() -> Result<Vec<u8>>,
     ) -> Result<Report> {
+        self.run_with_inputs(spec, || {
+            load_input().map(|primary| PrivateInputs {
+                primary,
+                auxiliary: None,
+            })
+        })
+    }
+
+    pub(crate) fn run_with_inputs(
+        &self,
+        spec: Spec,
+        load_inputs: impl FnOnce() -> Result<PrivateInputs>,
+    ) -> Result<Report> {
         if !spec.filesystem {
             return Err(Error::new(
                 "E_CONFIG",
@@ -98,7 +116,8 @@ impl Session {
         let job = jobs
             .first_mut()
             .ok_or_else(|| Error::new("E_STATE", "missing prepared guest"))?;
-        job.seed_private_input(load_input()?)?;
+        let inputs = load_inputs()?;
+        job.seed_private_inputs(inputs.primary, inputs.auxiliary)?;
         engine::schedule(
             jobs,
             |_, _| false,
@@ -116,13 +135,28 @@ impl Session {
         spec: Spec,
         load_input: impl FnOnce() -> Result<Option<Vec<u8>>>,
     ) -> Result<Vec<u8>> {
+        self.run_with_inputs_and_output(spec, || {
+            load_input().map(|input| {
+                input.map(|primary| PrivateInputs {
+                    primary,
+                    auxiliary: None,
+                })
+            })
+        })
+    }
+
+    pub(crate) fn run_with_inputs_and_output(
+        &self,
+        spec: Spec,
+        load_inputs: impl FnOnce() -> Result<Option<PrivateInputs>>,
+    ) -> Result<Vec<u8>> {
         let specs = [spec];
         let mut leases = self.admit(&specs)?;
         let mut job = machines(&specs)?
             .pop()
             .ok_or_else(|| Error::new("E_STATE", "missing prepared guest"))?;
-        if let Some(input) = load_input()? {
-            job.seed_private_input(input)?;
+        if let Some(inputs) = load_inputs()? {
+            job.seed_private_inputs(inputs.primary, inputs.auxiliary)?;
         }
         engine::schedule_with_output(job, |report| {
             leases.remove(&report.name);

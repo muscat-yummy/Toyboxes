@@ -224,3 +224,7 @@ On GNU/Linux a two-process Wasm pipe returned the exact four binary bytes with n
 2026-12-18T22:20:57+09:00 | Lead, Engine, CLI, Isolation, QA | DESIGN AND TEST
 Changing a saved manifest used to require deleting the inactive registration, including its last log, then creating it again. Replace only the saved configuration under the existing catalog lock. Keep the exact name and last attempt, refuse a running owner, and leave execution to a later explicit start.
 QA's first fixture used 250m in TOML; create correctly rejected it before update. The corrected 0.25core fixture kept the original greeting until the next start, which used the new entry. The active owner refused the update without a catalog change. Normal recovery and post-commit cleanup keep their existing semantics.
+
+2026-12-18T23:21:13+09:00 | Lead, Engine, CLI, Languages, Isolation, QA | DESIGN AND TEST
+Comparing two sensor files should not require combining them outside ToyBoxes. Read the two explicit trusted files with the existing adapter and charge them to one input byte limit. Stage them as input and input2 before starting the guest. Neither file gives the guest a host path; the order is fixed, not an atomic two-file snapshot.
+The freezer comparison found one changed reading and one crossing above -18 C. Independent GNU/Linux QA also verified ordered binary output, an empty second file with no storage left, and refusal just above 65,536 bytes. Existing stdin and stdout tests passed. Windows and macOS have not run the paired-input candidate.

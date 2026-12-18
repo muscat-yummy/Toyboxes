@@ -301,6 +301,66 @@ impl Managed {
         Ok((Session::new(spec.limits)?, cap))
     }
 
+    /// CLI bridge for two explicitly selected trusted local inputs.
+    #[doc(hidden)]
+    pub fn run_with_input_pair(
+        &self,
+        spec: Spec,
+        primary: &std::path::Path,
+        aux: &std::path::Path,
+    ) -> Result<Report> {
+        let (session, cap) = self.input_pair_session(&spec)?;
+        session.run_with_inputs(spec, || Self::read_input_pair(primary, aux, cap))
+    }
+
+    /// CLI bridge for paired input and the successful guest's fixed output.
+    #[doc(hidden)]
+    pub fn run_with_input_pair_and_output(
+        &self,
+        spec: Spec,
+        primary: &std::path::Path,
+        aux: &std::path::Path,
+    ) -> Result<Vec<u8>> {
+        let (session, cap) = self.input_pair_session(&spec)?;
+        session
+            .run_with_inputs_and_output(spec, || Self::read_input_pair(primary, aux, cap).map(Some))
+    }
+
+    fn input_pair_session(&self, spec: &Spec) -> Result<(Session, u64)> {
+        if !input_file::SUPPORTED {
+            return Err(input_file::unsupported());
+        }
+        spec.validate()?;
+        if !spec.filesystem || spec.limits.storage == 0 {
+            return Err(Error::new(
+                "E_CONFIG",
+                "input pair requires private files and positive storage",
+            ));
+        }
+        self.require_absent_home("input pair requires a nonexistent managed home")?;
+        let cap = spec
+            .limits
+            .storage
+            .min(crate::isolation::TRANSFER_CAP as u64);
+        Ok((Session::new(spec.limits)?, cap))
+    }
+
+    fn read_input_pair(
+        primary: &std::path::Path,
+        aux: &std::path::Path,
+        cap: u64,
+    ) -> Result<crate::session::PrivateInputs> {
+        let primary = input_file::read(primary, cap)?;
+        let remaining = cap
+            .checked_sub(primary.len() as u64)
+            .ok_or_else(|| Error::new("E_SIZE", "input exceeds private file byte limit"))?;
+        let auxiliary = input_file::read(aux, remaining)?;
+        Ok(crate::session::PrivateInputs {
+            primary,
+            auxiliary: Some(auxiliary),
+        })
+    }
+
     fn require_absent_home(&self, message: &'static str) -> Result<()> {
         match fs::symlink_metadata(&self.home) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),

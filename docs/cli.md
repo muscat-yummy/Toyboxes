@@ -34,6 +34,7 @@ arbitrary manifests as guest data.
 | `remove NAME` | Delete the inactive registration and its log. Leaves source files and pool intact. |
 | `run FILE [--memory SIZE] [--storage SIZE] [--cpu SHARE] [--fuel N]` | Execute once. Explicit flags override validated manifest values or direct-run defaults. |
 | `run FILE.toybox --input-file HOST_FILE` | Linux x86-64, macOS arm64 (Apple Silicon), and Windows x64 (MSVC). Copy one trusted local file into a one-shot Wasm or Python guest's private filesystem. Requires an absent pool home. |
+| `run FILE.toybox --input-file FIRST --aux-input-file SECOND` | Copy two trusted local files into a one-shot guest's private filesystem. Same platform and absent-pool rules as single file input. |
 | `run FILE.toybox --input-stdin` | Read one finite redirected regular file or pipe into private `input`. Linux x86-64 and macOS arm64 only; requires an absent pool home. |
 | `run FILE.toybox --output-stdout` | Export the private file `output` after a successful one-shot Wasm or Python run. Requires nonterminal stdout and an absent pool home. |
 | `--help`, `--version` | Print the command summary or package version. |
@@ -178,6 +179,38 @@ The flag is not available with direct `.py` or `.wasm` files or managed
 commands. Unsupported targets refuse the operation without opening the
 input file. See the [Wasm sensor summary](wasm-file-input.md) or the
 [Python freezer summary](python-file-input.md) for complete examples.
+
+### Give a one-shot guest two local files
+
+Pair `--input-file FIRST` with `--aux-input-file SECOND`. The two paths
+must independently satisfy the [local file rules above](#give-a-one-shot-wasm-or-python-guest-one-local-file).
+Both inputs share one byte limit: the smaller of the configured private
+storage and 65,536 bytes. The bytes occupy `input` and `input2`,
+respectively. ToyBoxes reads the primary file first, regardless of flag
+order, checks each trusted file independently, and stages both before
+the guest executes. Keep both files stable: this is not an atomic
+two-file snapshot. The guest cannot see either host path, and neither
+copy persists after the one-shot run.
+
+For example, from the checkout root in a POSIX shell:
+
+```sh
+work=$(mktemp -d) &&
+TOYBOXES_HOME="$work/absent-pool" toyboxes run examples/python/freezer-compare.toybox \
+  --input-file examples/python/freezer-a.bin --aux-input-file examples/python/freezer-b.bin --json
+```
+
+The report's `logs` field contains this comparison followed by a newline:
+
+```json
+{"samples":6,"changed":1,"crossed_warm":1,"sum_delta_tenths":12,"max_abs_delta_tenths":12}
+```
+
+Auxiliary input needs a manifest and the primary file flag. It cannot
+be combined with `--input-stdin` or used with managed commands. Use
+ordinary output or `--json`; if the guest writes the private output file,
+you can instead use `--output-stdout` with redirected stdout under its
+usual rules. An existing pool home is refused.
 
 ### Read a finite input from stdin
 

@@ -361,8 +361,12 @@ pub(crate) struct Machine {
 }
 
 impl Machine {
-    pub(crate) fn seed_private_input(&mut self, data: Vec<u8>) -> Result<()> {
-        self.store.data_mut().files.seed_input(data)
+    pub(crate) fn seed_private_inputs(
+        &mut self,
+        data: Vec<u8>,
+        auxiliary: Option<Vec<u8>>,
+    ) -> Result<()> {
+        self.store.data_mut().files.seed_inputs(data, auxiliary)
     }
 
     pub(crate) fn new(spec: &Spec, wasm: Vec<u8>, source: Vec<u8>) -> Result<Self> {

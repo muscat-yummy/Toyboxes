@@ -19,6 +19,7 @@ ToyBoxes - run a guest locally
 
   toyboxes run FILE [--memory 64MiB] [--storage 1MiB] [--cpu 0.25core] [--fuel N]
   toyboxes run FILE.toybox --input-file HOST_FILE  (Linux x86-64, macOS arm64, Windows x64 MSVC; no existing pool)
+  toyboxes run FILE.toybox --input-file FIRST --aux-input-file SECOND  (two local files)
   toyboxes run FILE.toybox --input-stdin  (redirected finite input; Linux x86-64 and macOS arm64)
   toyboxes run FILE.toybox --output-stdout [--input-file HOST_FILE | --input-stdin]  (raw private output; redirect stdout)
   toyboxes init [--memory 128MiB] [--storage 8MiB] [--cpu 1core]
@@ -168,6 +169,7 @@ fn options<'a>(
     limits: &mut Limits,
     mut fuel: Option<&mut u64>,
     mut input: Option<&mut Option<&'a Path>>,
+    mut aux: Option<&mut Option<&'a Path>>,
 ) -> Result<()> {
     let mut seen = Vec::new();
     for pair in args.chunks(2) {
@@ -201,6 +203,15 @@ fn options<'a>(
                 }
                 *slot = Some(Path::new(value));
             }
+            "--aux-input-file" => {
+                let slot = aux.take().ok_or_else(|| {
+                    usage("--aux-input-file requires run with a .toybox manifest")
+                })?;
+                if value.is_empty() || value.starts_with('-') {
+                    return Err(usage("--aux-input-file expects a local file path"));
+                }
+                *slot = Some(Path::new(value));
+            }
             _ => return Err(usage("unknown option; try toyboxes --help")),
         }
     }
@@ -230,6 +241,7 @@ fn take_stream_flags(args: &mut Vec<String>) -> Result<StreamMode> {
 
     let mut mode = StreamMode::default();
     let mut file_input = false;
+    let mut aux_input = false;
     let mut rest = args.split_off(2).into_iter();
     while let Some(flag) = rest.next() {
         match flag.as_str() {
@@ -245,9 +257,15 @@ fn take_stream_flags(args: &mut Vec<String>) -> Result<StreamMode> {
                     return Err(usage("stream flags cannot be used as option values"));
                 }
                 file_input |= flag == "--input-file";
+                aux_input |= flag == "--aux-input-file";
                 args.extend([flag, value]);
             }
         }
+    }
+    if mode.stdin && aux_input {
+        return Err(usage(
+            "--input-stdin cannot be combined with --aux-input-file",
+        ));
     }
     if mode.stdin && file_input {
         return Err(usage("--input-stdin cannot be combined with --input-file"));
@@ -306,13 +324,45 @@ fn execute(args: &[String], streams: StreamMode) -> Result<Output> {
     Ok(match (command.as_str(), rest) {
         ("init", flags) => {
             let mut limits = Limits::pool_default();
-            options(flags, &mut limits, None, None)?;
+            options(flags, &mut limits, None, None, None)?;
             manager.init(limits)?;
             Output::Pool(limits)
         }
         ("run", [file, flags @ ..]) => {
             let path = Path::new(file);
             let manifest = file.ends_with(".toybox");
+            if flags
+                .iter()
+                .step_by(2)
+                .any(|flag| flag == "--aux-input-file")
+            {
+                if !manifest || file.starts_with('-') {
+                    return Err(usage(
+                        "--aux-input-file requires run with a .toybox manifest",
+                    ));
+                }
+                let mut pair = [false; 2];
+                for option in flags.chunks(2) {
+                    let [flag, value] = option else {
+                        return Err(usage("each option needs one value"));
+                    };
+                    let index = match flag.as_str() {
+                        "--input-file" => 0,
+                        "--aux-input-file" => 1,
+                        _ => continue,
+                    };
+                    if pair[index] {
+                        return Err(usage("duplicate option"));
+                    }
+                    if value.is_empty() || value.starts_with('-') {
+                        return Err(usage("file input expects a local file path"));
+                    }
+                    pair[index] = true;
+                }
+                if !pair[0] {
+                    return Err(usage("--aux-input-file requires --input-file"));
+                }
+            }
             if !manifest && flags.iter().step_by(2).any(|flag| flag == "--input-file") {
                 return Err(usage("--input-file requires run with a .toybox manifest"));
             }
@@ -322,13 +372,25 @@ fn execute(args: &[String], streams: StreamMode) -> Result<Output> {
                 config::direct(path)?
             };
             let mut input = None;
+            let mut aux = None;
             options(
                 flags,
                 &mut spec.limits,
                 Some(&mut spec.fuel),
                 Some(&mut input),
+                Some(&mut aux),
             )?;
             spec.validate()?;
+            if let (Some(primary), Some(secondary)) = (input, aux) {
+                if streams.stdout {
+                    return Ok(Output::Binary(
+                        manager.run_with_input_pair_and_output(spec, primary, secondary)?,
+                    ));
+                }
+                return Ok(Output::Reports(vec![
+                    manager.run_with_input_pair(spec, primary, secondary)?,
+                ]));
+            }
             if streams.stdout {
                 let bytes = if streams.stdin {
                     manager.run_with_stdin_and_output(spec)?
@@ -368,6 +430,11 @@ fn execute(args: &[String], streams: StreamMode) -> Result<Output> {
             Output::StatsDetails(stats_details::StatsDetails::from_stats(manager.stats()?)?)
         }
         ("logs", [name]) => Output::Text(manager.logs(name)?),
+        ("start", names) if names.iter().any(|name| name == "--aux-input-file") => {
+            return Err(usage(
+                "--aux-input-file requires run with a .toybox manifest",
+            ));
+        }
         ("start", names) if names.iter().any(|name| name == "--input-file") => {
             return Err(usage("--input-file requires run with a .toybox manifest"));
         }

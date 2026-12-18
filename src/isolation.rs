@@ -234,7 +234,7 @@ impl Vfs {
     }
 
     /// Move an explicitly loaded input into a new, unused private store.
-    pub(crate) fn seed_input(&mut self, data: Vec<u8>) -> Result<()> {
+    pub(crate) fn seed_inputs(&mut self, data: Vec<u8>, auxiliary: Option<Vec<u8>>) -> Result<()> {
         let path = "input";
         self.lookup(path)?;
         if !self.files.is_empty() || self.used != 0 {
@@ -243,13 +243,28 @@ impl Vfs {
                 "private input requires an empty filesystem",
             ));
         }
-        if self.cap == 0 || data.len() > TRANSFER_CAP || data.len() > self.cap {
+        let extra = auxiliary.as_ref().map_or(0, Vec::len);
+        let used = data.len().checked_add(extra).ok_or_else(quota)?;
+        if self.cap == 0 || used > TRANSFER_CAP || used > self.cap {
             return Err(quota());
         }
         let path = copy_string(path)?;
-        self.files.try_reserve(1).map_err(|_| allocation_failed())?;
-        self.used = data.len();
+        let auxiliary = auxiliary
+            .map(|data| -> Result<File> {
+                Ok(File {
+                    path: copy_string("input2")?,
+                    data,
+                })
+            })
+            .transpose()?;
+        self.files
+            .try_reserve(1 + usize::from(auxiliary.is_some()))
+            .map_err(|_| allocation_failed())?;
+        self.used = used;
         self.files.push(File { path, data });
+        if let Some(file) = auxiliary {
+            self.files.push(file);
+        }
         Ok(())
     }
 
