@@ -27,7 +27,7 @@ ToyBoxes - run a guest locally
   toyboxes check-config FILE.toybox [--details]  (settings and entry metadata only)
   toyboxes check-wasm FILE.toybox  (preparation checks, no instantiation or run)
   toyboxes doctor  (local configuration summary; no guest runs)
-  toyboxes create FILE.toybox
+  toyboxes create FILE.toybox [FILE.toybox ...]
   toyboxes update NAME FILE.toybox
   toyboxes start NAME [NAME...]
   toyboxes stop NAME
@@ -49,6 +49,9 @@ enum Output {
     Action {
         action: &'static str,
         name: String,
+    },
+    CreatedBatch {
+        created: Vec<String>,
     },
     Pool(Limits),
     ResizedPool(Limits),
@@ -111,6 +114,11 @@ impl Output {
             )?,
             Self::StatsDetails(details) => details.print(out)?,
             Self::Action { action, name } => writeln!(out, "{action}: {name}")?,
+            Self::CreatedBatch { created } => {
+                for name in created {
+                    writeln!(out, "created: {name}")?;
+                }
+            }
             Self::Pool(limits) => writeln!(
                 out,
                 "Initialized: {} B memory, {} B storage, {} millicores",
@@ -443,6 +451,31 @@ fn execute(args: &[String], streams: StreamMode) -> Result<Output> {
                 action: "created",
                 name,
             }
+        }
+        ("create", files) if files.len() >= 2 => {
+            if files.len() > Managed::MAX_REGISTRATIONS {
+                return Err(Error::new("E_SIZE", "batch exceeds the registration limit"));
+            }
+            if files.iter().any(|file| file.starts_with('-')) {
+                return Err(usage("create needs .toybox manifest paths"));
+            }
+            let mut specs = Vec::with_capacity(files.len());
+            for (index, file) in files.iter().enumerate() {
+                let spec = config::load(Path::new(file)).map_err(|error| {
+                    Error::new(
+                        error.code,
+                        format!(
+                            "could not load manifest {} of {}; check it with check-config",
+                            index + 1,
+                            files.len()
+                        ),
+                    )
+                })?;
+                specs.push(spec);
+            }
+            let created = specs.iter().map(|spec| spec.name.clone()).collect();
+            manager.create_batch(specs)?;
+            Output::CreatedBatch { created }
         }
         ("update", [name, file]) if !name.starts_with('-') && !file.starts_with('-') => {
             let spec = config::load(Path::new(file))?;

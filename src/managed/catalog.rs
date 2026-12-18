@@ -15,7 +15,7 @@ mod size_tests;
 
 const VERSION: u16 = 1;
 const MAX_CATALOG: usize = 6 << 20;
-const MAX_ROWS: usize = 64;
+pub(super) const MAX_ROWS: usize = 64;
 pub(super) const MAX_LOG: usize = 3 * crate::isolation::LOG_CAP;
 
 #[derive(Serialize, Deserialize, PartialEq, Eq)]

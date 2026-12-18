@@ -131,7 +131,7 @@ arbitrary manifests as guest data.
 | `doctor` | Report runtime selection and pool metadata without loading a guest, opening state, or recovering leases. |
 | `check-config FILE.toybox [--details]` | Check settings and entry file metadata without loading a guest or opening state. Add `--details` for the effective settings. |
 | `check-wasm FILE.toybox` | Check Wasm module preparation and the guest ABI without instantiating or running the guest. |
-| `create FILE.toybox` | Save a validated settings snapshot and absolute entry path. Does not copy or compile the guest. |
+| `create FILE.toybox [FILE.toybox ...]` | Save validated settings snapshots and absolute entry paths. With several manifests, save the whole set together. Does not copy or compile guests. |
 | `update NAME FILE.toybox` | Replace the saved settings of an inactive persistent registration without deleting its last result or log. Does not start the guest. |
 | `start NAME [NAME...]` | Admit all listed guests as one batch and run them in the foreground. |
 | `stop NAME` | Request cancellation at a scheduler boundary. No effect if registered but inactive. |
@@ -187,6 +187,39 @@ States: `created`, `running`, `stopping`, `succeeded`, `failed`, `stopped`,
 `interrupted`. A later catalog operation can recover an interrupted owner
 when its OS lease is free. Re-check `list` after a stop request. Status
 and logs are snapshots, not progress streams.
+
+### Register several guests together
+
+In a new initialized pool, the two `create` commands above can be replaced
+with one command:
+
+```sh
+toyboxes create examples/hello.toybox examples/receipt.toybox --json
+```
+
+ToyBoxes reads only the explicitly listed manifests, in argument order.
+It does not scan directories or expand wildcards; a shell may expand a
+pattern before invoking ToyBoxes. The usual manifest, registration
+size and pool-fit checks apply. Each registration must fit the empty
+pool on its own, and there is room for at most 64 catalog entries.
+Creating registrations neither reserves capacity nor loads or runs guests.
+
+ToyBoxes loads all manifest settings first, then checks the catalog in
+argument order. A later manifest load error can therefore be reported
+before an earlier registration conflict. New rows are saved in one
+catalog commit only after all members pass. Manifest load errors keep
+their usual code and identify the argument position without echoing its
+path. For details, check that manifest separately with `check-config`.
+Registration member errors also identify the position; pool-wide lock
+or catalog I/O errors do not. Normal recovery can update abandoned
+records independently of creation.
+Sidecar cleanup can fail after the catalog commits; check `list` before
+retrying. This is not a crash-recovery or durability guarantee.
+
+With several manifests, plain output prints one `created: NAME` per
+registration. JSON returns `{"created":["hello","receipt"]}` in `data`,
+with names in argument order. With one manifest, the existing
+`{"action":"created","name":"hello"}` shape remains unchanged.
 
 ### Resize an idle pool
 
@@ -547,7 +580,8 @@ termination or a broken output stream may prevent a response.
 | Command | `data` |
 | --- | --- |
 | `run`, `start`, `restart` | Array of `{name, fuel_used, logs, error}`. Error is null or `{code,message}`. Match by name, not order. |
-| `create`, `update`, `stop`, `remove` | `{action,name}` |
+| Single-manifest `create`, `update`, `stop`, `remove` | `{action,name}` |
+| Multi-manifest `create` | `{created:[name,...]}` in argument order |
 | `init`, `resize` | `{memory,storage,cpu}` in bytes, bytes and millicores |
 | `stats` | `{capacity,used,running}`; both capacity and used have the init shape |
 | `stats --details` | Versioned capacity, reservations and remaining headroom; see below. |

@@ -232,3 +232,7 @@ The freezer comparison found one changed reading and one crossing above -18 C. I
 2026-12-19T00:20:15+09:00 | Lead, Engine, CLI, Isolation, QA | DESIGN AND TEST
 Keep an existing pool and its registrations when a batch needs more logical capacity. Require all three new limits, refuse a live owner, and check each saved job against the proposed empty pool before changing only the capacity. This does not change host resources or launch a guest.
 GNU/Linux QA kept the old log through the resize. Two greeting jobs that were refused together at 8 MiB, 32 KiB storage and 125 millicores both completed after raising those capacities to 16 MiB, 64 KiB and 250 millicores, with 70 fuel each and no active reservations left. A shrink that would strand a job and a resize while leases were live both left the old catalog in place.
+
+2026-12-19T01:20:25+09:00 | Lead, Engine, CLI, Isolation, QA | DESIGN AND TEST
+A batch should not be half registered if a later manifest is invalid or collides with an existing name. Load the explicitly listed manifests, reuse the existing registration checks, and commit once. Keep single-file output unchanged; identify bulk failures by argument position without printing a local path.
+GNU Default and Slim kept the previous catalog and log on member failures, including when the second insertion would exceed 64 rows. A valid pair appeared in the catalog and ran only after an explicit start, with 70 fuel each. The existing Default CLI tests passed.

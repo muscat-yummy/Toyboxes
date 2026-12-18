@@ -40,6 +40,41 @@ impl Managed {
         self.transaction(true, |db| db.insert(spec, false))
     }
 
+    /// Maximum number of registrations in a pool.
+    pub const MAX_REGISTRATIONS: usize = catalog::MAX_ROWS;
+
+    /// Register a batch of configuration snapshots in request order.
+    /// All members must pass before the catalog is committed. Guest files
+    /// are not loaded or executed; ordinary abandoned-owner recovery applies.
+    pub fn create_batch(&self, specs: Vec<Spec>) -> Result<()> {
+        if specs.is_empty() {
+            return Err(Error::new(
+                "E_CONFIG",
+                "batch requires at least one registration",
+            ));
+        }
+        if specs.len() > Self::MAX_REGISTRATIONS {
+            return Err(Error::new("E_SIZE", "batch exceeds the registration limit"));
+        }
+        fn member_error(index: usize, error: Error) -> Error {
+            Error::new(
+                error.code,
+                format!("batch member {}: {}", index + 1, error.message),
+            )
+        }
+        for (index, spec) in specs.iter().enumerate() {
+            spec.validate()
+                .map_err(|error| member_error(index, error))?;
+        }
+        self.transaction(true, |db| {
+            for (index, spec) in specs.into_iter().enumerate() {
+                db.insert(spec, false)
+                    .map_err(|error| member_error(index, error))?;
+            }
+            Ok(())
+        })
+    }
+
     /// Replace the configuration of an inactive named registration.
     /// The supplied name must match the spec; last-run state and logs remain.
     pub fn update(&self, name: &str, spec: Spec) -> Result<()> {
