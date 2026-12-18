@@ -146,5 +146,57 @@ class StaticNoticeValidation(unittest.TestCase):
                     verify_static_notices(root)
 
 
+class FreezerInventoryValidation(unittest.TestCase):
+    samples = {
+        "examples/python/freezer-summary.py",
+        "examples/python/freezer-summary.toybox",
+        "examples/python/freezer-a.bin",
+        "examples/python/freezer-b.bin",
+    }
+    targets = {
+        "x86_64-unknown-linux-gnu": True,
+        "aarch64-apple-darwin": True,
+        "x86_64-pc-windows-msvc": True,
+        "x86_64-unknown-linux-musl": False,
+        "x86_64-apple-darwin": False,
+    }
+
+    def test_packager_and_inspector_agree_only_for_exact_supported_default_targets(self):
+        package = runpy.run_path(str(Path(__file__).with_name("package.py")))
+        read_policy = functions["inspect_freezer"]
+        for target, supported in self.targets.items():
+            for variant in ("default", "slim"):
+                enabled = supported and variant == "default"
+                with self.subTest(target=target, variant=variant), TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    selected = package["package_files"](target, variant)
+                    self.assertEqual(
+                        {name for name in selected if name.startswith("examples/python/freezer-")},
+                        self.samples if enabled else set(),
+                    )
+                    for name in self.samples & selected.keys():
+                        blob, mode = selected[name]
+                        self.assertEqual(mode, 0o644)
+                        file = root / name
+                        file.parent.mkdir(parents=True, exist_ok=True)
+                        file.write_bytes(blob)
+                    info = {"target": target, "variant": variant}
+                    self.assertIs(read_policy(root, info), enabled)
+                    sample = root / "examples/python/freezer-a.bin"
+                    if enabled:
+                        original = sample.read_bytes()
+                        sample.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+                        with self.assertRaisesRegex(ValueError, "missing or incorrect freezer sample"):
+                            read_policy(root, info)
+                        sample.unlink()
+                        with self.assertRaisesRegex(ValueError, "missing or incorrect freezer sample"):
+                            read_policy(root, info)
+                    else:
+                        sample.parent.mkdir(parents=True, exist_ok=True)
+                        sample.write_bytes(b"ordinary extra sample")
+                        with self.assertRaisesRegex(ValueError, "unexpected freezer sample"):
+                            read_policy(root, info)
+
+
 if __name__ == "__main__":
     unittest.main()

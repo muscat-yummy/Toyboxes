@@ -22,8 +22,10 @@ are not signed releases.
 
 The default archive includes the PocketPy interpreter in the CLI.
 An archive with `-slim` runs WebAssembly without the embedded interpreter.
-Both include the same local examples. The slim binary does not execute
-Python without an explicitly configured compatible Wasm interpreter.
+Both include common examples. Supported Default archives also ship the
+[one-file freezer summary](python-file-input.md) and its two synthetic
+inputs. The Slim archive omits these four files; its binary does not
+execute Python without an explicitly configured compatible interpreter.
 System requirements are those of the native binary that the release
 workflow built and tested, not the minimum OS a Rust target might support.
 The GNU Linux archive expects the standard glibc loader; an older glibc

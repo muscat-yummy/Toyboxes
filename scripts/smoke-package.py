@@ -173,6 +173,52 @@ def inspect_package(root, variant):
     return metadata, exe
 
 
+FREEZER_FILES = {
+    "freezer-summary.py": (734, "f8103b47d932851dbf6031eb4cd51fdfa45acf6d801fb5f147b4d371228ca6cf"),
+    "freezer-summary.toybox": (182, "1add4aefec6e8217e5bc7a00014e95295f5d41a3391374bacb9e18a7c68dff7b"),
+    "freezer-a.bin": (12, "5122a3ed620e7fd953abcd1b692be8694fffd90971d649c96411ceab32f79b4b"),
+    "freezer-b.bin": (12, "c6c2353a9d498092e9d482b07eb14d256c09249980731b7ba1d51feaaaa85a7f"),
+}
+
+
+def inspect_freezer(root, metadata):
+    enabled = metadata["variant"] == "default" and metadata["target"] in (
+        "x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-pc-windows-msvc",
+    )
+    for name, (length, digest) in FREEZER_FILES.items():
+        path = root / "examples" / "python" / name
+        if enabled:
+            need(path.is_file() and path.stat().st_size == length and sha(path) == digest,
+                 f"missing or incorrect freezer sample: {name}")
+        else:
+            need(not path.exists(), f"unexpected freezer sample: {name}")
+    return enabled
+
+
+def smoke_freezer(command, examples, pool):
+    """Verify only the two trusted packaged Python input examples on an absent pool."""
+    sample = examples / "python"
+
+    def fingerprint():
+        return {name: (path.read_bytes(), path.stat().st_mtime_ns)
+                for name in FREEZER_FILES if (path := sample / name).is_file()}
+
+    before = fingerprint()
+    need(len(before) == len(FREEZER_FILES) and not os.path.lexists(pool),
+         "freezer sample requires complete input and an absent pool")
+    for case, warm, total, fuel in (("a", 2, -1093, 21635746), ("b", 3, -1081, 21662217)):
+        logs = json.dumps({
+            "samples": 6, "warm_samples": warm, "min_tenths": -200, "max_tenths": -160,
+            "sum_tenths": total,
+        }, separators=(",", ":")) + "\n"
+        reports = command("run", sample / "freezer-summary.toybox",
+                          "--input-file", sample / f"freezer-{case}.bin")
+        need(reports == [{"name": "freezer-summary", "fuel_used": fuel, "logs": logs, "error": None}],
+             f"unexpected freezer case {case} report")
+        need(fingerprint() == before and not os.path.lexists(pool),
+             "freezer run changed packaged input or created a pool")
+
+
 def linux_dependencies(path, *, static=False):
     """Inspect program headers and linkage, not libc identity or execution."""
     data = path.read_bytes()
@@ -364,6 +410,7 @@ def smoke(root, metadata, exe, scratch, expects_python, as_mib=None, exercise_st
     system, arches, _ = TARGETS[metadata["target"]]
     need(system == platform.system() and platform.machine().lower() in arches,
          f"not on a native test host for {metadata['target']}")
+    freezer_checked = inspect_freezer(root, metadata)
     cwd = scratch / "operator data"
     empty_path = scratch / "empty PATH"
     home = scratch / "home"
@@ -422,6 +469,8 @@ def smoke(root, metadata, exe, scratch, expects_python, as_mib=None, exercise_st
              "unexpected Python CSV output")
     else:
         command("run", examples / "python" / "main.py", "--memory", "32MiB", error="E_PYTHON_RUNTIME")
+    if freezer_checked:
+        smoke_freezer(command, examples, pool)
     need(not pool.exists(), "standalone run unexpectedly initialized a pool")
 
     command("init", "--memory", "128MiB", "--cpu", "0.5core")
@@ -442,6 +491,7 @@ def smoke(root, metadata, exe, scratch, expects_python, as_mib=None, exercise_st
         smoke_stop(command, exe, examples, cwd, env, preexec)
     if exercise_load_retry:
         smoke_load_retry(command, examples, cwd, hello)
+    return freezer_checked
 
 
 def main():
@@ -466,7 +516,7 @@ def main():
             target = metadata["target"]
             linux = target in (MUSL_TARGET, "x86_64-unknown-linux-gnu")
             libs = linux_dependencies(exe, static=(target == MUSL_TARGET)) if linux else None
-            smoke(root, metadata, exe, scratch, expects_python, args.linux_as_mib, args.exercise_stop,
+            freezer_checked = smoke(root, metadata, exe, scratch, expects_python, args.linux_as_mib, args.exercise_stop,
                   exercise_load_retry=args.exercise_load_retry)
         result = {
             "package": package.name, "sha256": digest, "target": target,
@@ -475,6 +525,8 @@ def main():
         }
         if args.exercise_load_retry:
             result["preparation_retry_checked"] = True
+        if freezer_checked:
+            result["freezer_file_input_checked"] = True
         print(json.dumps(result))
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError, TypeError,
             zipfile.BadZipFile, struct.error) as exc:

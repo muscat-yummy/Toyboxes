@@ -49,6 +49,17 @@ SAMPLES = (
     "examples/assemble.rs", "examples/connected.rs", "examples/embed.rs",
 )
 
+# Explicit host-file samples need an embedded runtime and a supported backend.
+FILE_INPUT_SAMPLE_TARGETS = frozenset((
+    "x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-pc-windows-msvc",
+))
+FILE_INPUT_SAMPLES = {
+    "examples/python/freezer-summary.py": "f8103b47d932851dbf6031eb4cd51fdfa45acf6d801fb5f147b4d371228ca6cf",
+    "examples/python/freezer-summary.toybox": "1add4aefec6e8217e5bc7a00014e95295f5d41a3391374bacb9e18a7c68dff7b",
+    "examples/python/freezer-a.bin": "5122a3ed620e7fd953abcd1b692be8694fffd90971d649c96411ceab32f79b4b",
+    "examples/python/freezer-b.bin": "c6c2353a9d498092e9d482b07eb14d256c09249980731b7ba1d51feaaaa85a7f",
+}
+
 
 def require(condition, message):
     if not condition:
@@ -223,7 +234,7 @@ def toolchain_notices(copyright_path, *, static=False):
     return result
 
 
-def package_files():
+def package_files(target, variant):
     names = [*CORE, *SAMPLES, *names_in("docs", "*.md"), *names_in("THIRD_PARTY", "*.txt")]
     require("docs/install.md" in names, "missing portable install guide")
     # Always include all recorded interpreter notices, even for the slim
@@ -232,6 +243,11 @@ def package_files():
     inventory = read_file(python / "SHA256SUMS").decode("ascii")
     notices = 0
     result = {name: (read_file(ROOT / name), 0o644) for name in names}
+    if variant == "default" and target in FILE_INPUT_SAMPLE_TARGETS:
+        for name, digest in FILE_INPUT_SAMPLES.items():
+            data = read_file(ROOT / name)
+            require(hashlib.sha256(data).hexdigest() == digest, f"file-input sample digest mismatch: {name}")
+            result[name] = (data, 0o644)
     for line in inventory.splitlines():
         digest, name = line.split(maxsplit=1)
         if not name.startswith("licenses/"):
@@ -304,7 +320,10 @@ def main():
             "binary_sha256": hashlib.sha256(data).hexdigest(),
             "image": image_metadata(data, os_name),
         }
-        files = {**package_files(), **toolchain_notices(args.rust_notices, static=is_static)}
+        files = {
+            **package_files(args.target, args.variant),
+            **toolchain_notices(args.rust_notices, static=is_static),
+        }
         if is_static:
             for name, digest in STATIC_NOTICE_HASHES.items():
                 notice = read_file(ROOT / "toolchain-notices" / name)

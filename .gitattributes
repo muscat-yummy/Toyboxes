@@ -10,3 +10,9 @@ runtimes/python/licenses/*.txt text eol=lf
 
 # Preserve digests of upstream static CRT notices.
 toolchain-notices/*.txt text eol=lf
+
+# Preserve the exact first-party freezer example included in Default ZIPs.
+/examples/python/freezer-summary.py text eol=lf
+/examples/python/freezer-summary.toybox text eol=lf
+/examples/python/freezer-a.bin binary
+/examples/python/freezer-b.bin binary

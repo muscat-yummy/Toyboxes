@@ -19,8 +19,10 @@ a PATH pointing at an empty directory. It runs the bundled Wasm example,
 the selected Python variant, and a managed two-guest batch across separate
 process invocations. It compares logs, restarts a guest, and verifies that
 all allocations and registrations have been cleared. The default package
-must execute the included Python examples, including the CSV sample. The
-slim package must deny Python with `E_PYTHON_RUNTIME` rather than select a
+must execute the included Python examples, including the CSV sample. On
+GNU Linux x86-64, Apple Silicon macOS, and Windows x64 MSVC, it also
+checks the exact four freezer files and runs both bundled inputs with
+an absent pool. The slim package omits those four files and must deny Python with `E_PYTHON_RUNTIME` rather than select a
 host interpreter. Python is used only for packaging and the test harness,
 not as part of the CLI launch or guest fallback.
 
@@ -31,10 +33,10 @@ libraries are still necessary; the ZIP is not a container or a virtual
 machine. Native execution, not header parsing, demonstrates compatibility
 with a particular host.
 
-Four source-tree tests (`scripts/test_package_smoke.py`) verify
-valid staged extraction and refusal of a mismatched SHA-256, inconsistent
-archive filename, nonportable or conflicting names, and exceeded expanded
-size budgets. The invalid metadata fixtures are never extracted or executed.
+The source-tree tests (`scripts/test_package_smoke.py`) cover valid staged
+extraction, corrupt checksums, nonportable names, expanded-size limits, and
+the freezer sample inventory by target and variant. The invalid metadata
+fixtures are never executed.
 
 ## Observed results
 
