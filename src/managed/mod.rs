@@ -40,6 +40,20 @@ impl Managed {
         self.transaction(true, |db| db.insert(spec, false))
     }
 
+    /// Replace the configuration of an inactive named registration.
+    /// The supplied name must match the spec; last-run state and logs remain.
+    pub fn update(&self, name: &str, spec: Spec) -> Result<()> {
+        validate_name(name)?;
+        spec.validate()?;
+        if spec.name != name {
+            return Err(Error::new(
+                "E_CONFIG",
+                "registration name must match the configuration name",
+            ));
+        }
+        self.transaction(true, |db| db.replace_spec(name, spec))
+    }
+
     /// Return a snapshot. Environment values and guest data are omitted.
     pub fn list(&self) -> Result<Vec<Record>> {
         self.transaction(false, |db| {

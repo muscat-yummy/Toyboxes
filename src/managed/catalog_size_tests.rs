@@ -219,3 +219,44 @@ fn serializer_error_matches_old_mapping_unless_earlier_gate_applies() {
     assert_eq!(db.insert(spec, false).unwrap_err().code, "E_SIZE");
     assert_eq!(db.rows.len(), MAX_ROWS);
 }
+
+#[test]
+fn replacement_reuses_encoded_size_and_pool_gates_at_full_row_count() {
+    let base = station();
+    let mut db = Catalog {
+        version: VERSION,
+        capacity: base.limits,
+        rows: vec![],
+    };
+    for index in 0..MAX_ROWS {
+        let mut spec = base.clone();
+        spec.name = format!("job-{index:02}");
+        db.insert(spec, false).unwrap();
+    }
+    let index = MAX_ROWS / 2;
+    let name = db.rows[index].spec.name.clone();
+    let mut nonfit = base.limits;
+    nonfit.cpu += 1;
+    let initial = serde_json::to_vec(&db).unwrap();
+    let mut expected = serde_json::from_slice::<Catalog>(&initial).unwrap();
+    for size in [CEILING - 1, CEILING] {
+        let replacement = sized(&name, size, base.limits);
+        expected.rows[index].spec = replacement.clone();
+        db.replace_spec(&name, replacement).unwrap();
+        assert_eq!(db.rows.len(), MAX_ROWS);
+        assert_eq!(
+            serde_json::to_vec(&db).unwrap(),
+            serde_json::to_vec(&expected).unwrap()
+        );
+    }
+    let before = serde_json::to_vec(&db).unwrap();
+    for (size, error) in [(CEILING + 1, "E_SIZE"), (CEILING, "E_POOL")] {
+        assert_eq!(
+            db.replace_spec(&name, sized(&name, size, nonfit))
+                .unwrap_err()
+                .code,
+            error
+        );
+        assert_eq!(serde_json::to_vec(&db).unwrap(), before);
+    }
+}

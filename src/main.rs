@@ -26,6 +26,7 @@ ToyBoxes - run a guest locally
   toyboxes check-wasm FILE.toybox  (preparation checks, no instantiation or run)
   toyboxes doctor  (local configuration summary; no guest runs)
   toyboxes create FILE.toybox
+  toyboxes update NAME FILE.toybox
   toyboxes start NAME [NAME...]
   toyboxes stop NAME
   toyboxes restart NAME
@@ -352,6 +353,15 @@ fn execute(args: &[String], streams: StreamMode) -> Result<Output> {
                 name,
             }
         }
+        ("update", [name, file]) if !name.starts_with('-') && !file.starts_with('-') => {
+            let spec = config::load(Path::new(file))?;
+            manager.update(name, spec)?;
+            Output::Action {
+                action: "updated",
+                name: name.clone(),
+            }
+        }
+        ("update", _) => return Err(usage("update needs a name and one .toybox manifest")),
         ("list", []) => Output::List(manager.list()?),
         ("stats", []) => Output::Stats(manager.stats()?),
         ("stats", [flag]) if flag == "--details" => {

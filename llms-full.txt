@@ -131,6 +131,7 @@ arbitrary manifests as guest data.
 | `check-config FILE.toybox [--details]` | Check settings and entry file metadata without loading a guest or opening state. Add `--details` for the effective settings. |
 | `check-wasm FILE.toybox` | Check Wasm module preparation and the guest ABI without instantiating or running the guest. |
 | `create FILE.toybox` | Save a validated settings snapshot and absolute entry path. Does not copy or compile the guest. |
+| `update NAME FILE.toybox` | Replace the saved settings of an inactive persistent registration without deleting its last result or log. Does not start the guest. |
 | `start NAME [NAME...]` | Admit all listed guests as one batch and run them in the foreground. |
 | `stop NAME` | Request cancellation at a scheduler boundary. No effect if registered but inactive. |
 | `restart NAME` | Request stop if active, poll for release, then attempt a [fresh foreground run](docs/foreground-recovery.md). The polling deadline is five seconds; no automatic retry. |
@@ -177,13 +178,42 @@ with a 64 KiB limit per serialized spec. A registration must fit the pool
 alone; only active guests reserve capacity. A batch rejected at admission
 does not run any of its guests. After execution begins, one trap need not
 stop peers. At the next start ToyBoxes reads the guest file again, using
-the registered settings. To change those settings, remove the inactive
-registration and create it again. Save any wanted logs first.
+the registered settings. Editing a manifest alone does not change the saved
+settings; use `update` on the inactive registration.
 
 States: `created`, `running`, `stopping`, `succeeded`, `failed`, `stopped`,
 `interrupted`. A later catalog operation can recover an interrupted owner
 when its OS lease is free. Re-check `list` after a stop request. Status
 and logs are snapshots, not progress streams.
+
+### Update an inactive registration
+
+Before removing the inactive `hello` from the example above, in the same
+checkout and pool, copy `examples/hello.toybox` to
+`examples/hello-next.toybox`. Edit the trusted copy's `cpu` setting to
+`"0.25core"`, which fits that example pool. Keep `name = "hello"` and
+`entry = "hello.wasm"`; the entry is relative to the copied manifest.
+
+```sh
+toyboxes update hello examples/hello-next.toybox --json
+toyboxes list --json
+toyboxes start hello --json
+```
+
+The update target must already exist, be persistent and be inactive.
+The name in the validated manifest (explicit or inferred) must exactly
+match the target. A missing registration returns `E_NOT_FOUND`; an
+active or transient one returns `E_BUSY`; a name mismatch returns
+`E_CONFIG`. The replacement must pass the same serialized-size and
+empty-pool fit checks as `create`. This does not reserve capacity for
+the next start. Normal catalog recovery may first mark an abandoned
+execution as `interrupted`. A later sidecar cleanup error may be reported
+after the replacement commits; recheck `list` before retrying.
+
+The replacement itself changes only saved settings. State, billed fuel,
+error and logs still describe the last attempt, if any. Those historical values
+do not describe a run under the new limits. `update` does not load,
+compile or run guest code; the next explicit start uses the new snapshot.
 
 ### Preparation failure before a named start
 
@@ -202,7 +232,8 @@ may not have been checked. Admission and state-settlement errors retain
 their own diagnostics. This context does not apply to `run`.
 
 Check the named registration locally with `toyboxes list --json`. Restore
-its intended file or correct the registered settings, then explicitly
+its intended file or [update the inactive registration](#update-an-inactive-registration),
+then explicitly
 issue `toyboxes start hello receipt` again (or `toyboxes restart receipt`
 for a single restart). `check-config --details` can check a manifest and
 entry metadata, but it does not prepare the input or guarantee that the
@@ -456,7 +487,7 @@ termination or a broken output stream may prevent a response.
 | Command | `data` |
 | --- | --- |
 | `run`, `start`, `restart` | Array of `{name, fuel_used, logs, error}`. Error is null or `{code,message}`. Match by name, not order. |
-| `create`, `stop`, `remove` | `{action,name}` |
+| `create`, `update`, `stop`, `remove` | `{action,name}` |
 | `init` | `{memory,storage,cpu}` in bytes, bytes and millicores |
 | `stats` | `{capacity,used,running}`; both capacity and used have the init shape |
 | `stats --details` | Versioned capacity, reservations and remaining headroom; see below. |

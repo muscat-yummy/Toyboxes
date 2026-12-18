@@ -80,6 +80,13 @@ fn encoded_spec_len(spec: &Spec) -> Result<usize> {
     Ok(size.0)
 }
 
+fn registration_size() -> Error {
+    Error::new(
+        "E_SIZE",
+        "catalog limit: 64 entries, 64 KiB per encoded spec",
+    )
+}
+
 pub(super) fn missing() -> Error {
     Error::new("E_NOT_FOUND", "unknown sandbox")
 }
@@ -113,15 +120,10 @@ impl Catalog {
         if self.rows.iter().any(|r| r.spec.name == spec.name) {
             return Err(Error::new("E_EXISTS", "sandbox name already registered"));
         }
-        if self.rows.len() >= MAX_ROWS || encoded_spec_len(&spec)? > 65536 {
-            return Err(Error::new(
-                "E_SIZE",
-                "catalog limit: 64 entries, 64 KiB per encoded spec",
-            ));
+        if self.rows.len() >= MAX_ROWS {
+            return Err(registration_size());
         }
-        // A registration need not fit alongside all running peers, but its
-        // limits must at least be admissible when the pool is empty.
-        Pool::new(self.capacity)?.reserve(&spec.name, spec.limits)?;
+        self.validate_registration(&spec)?;
         self.rows.push(Row {
             spec,
             transient,
@@ -131,6 +133,26 @@ impl Catalog {
         });
         Ok(())
     }
+    pub(super) fn replace_spec(&mut self, name: &str, spec: Spec) -> Result<()> {
+        let row = self.get(name)?;
+        if row.active() || row.transient {
+            return Err(busy());
+        }
+        self.validate_registration(&spec)?;
+        self.get_mut(name)?.spec = spec;
+        Ok(())
+    }
+
+    fn validate_registration(&self, spec: &Spec) -> Result<()> {
+        if encoded_spec_len(spec)? > 65536 {
+            return Err(registration_size());
+        }
+        // Registration need not fit alongside active peers, but its limits
+        // must be admissible when the pool is empty.
+        Pool::new(self.capacity)?.reserve(&spec.name, spec.limits)?;
+        Ok(())
+    }
+
     /// Recompute allocations under the short global lock. A durable row and
     /// an exclusive execution lock represent the reservation outside it.
     pub fn stats(&self) -> Result<Stats> {
