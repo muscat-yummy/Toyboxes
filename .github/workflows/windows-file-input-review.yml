@@ -1,0 +1,154 @@
+name: Exact Windows Default packaged file input review
+on:
+  push:
+    branches: [review/windows-file-input-package-check]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact-windows-file-input:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Fetch and verify the exact official archive
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REPOSITORY -ine 'muscat-yummy/ToyBoxes') { throw 'Wrong repository.' }
+          if ($env:GITHUB_REF -cne 'refs/heads/review/windows-file-input-package-check') { throw 'Wrong review ref.' }
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Wrong review checkout.' }
+          $tree = git rev-parse 'HEAD^{tree}'
+          if ($LASTEXITCODE -ne 0 -or $tree -cnotmatch '^[0-9a-f]{40}$') { throw 'Wrong review tree.' }
+          "INPUT_REVIEW_TREE=$tree" >> $env:GITHUB_ENV
+          $source = '0019763fb89192fed2cc75296c9ddfcbdd49474b'
+          $run = 50200709302
+          $scratch = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N')))
+          "INPUT_REVIEW_SCRATCH=$($scratch.FullName)" >> $env:GITHUB_ENV
+          $job = Invoke-RestMethod -Uri 'https://api.github.com/repos/muscat-yummy/ToyBoxes/actions/jobs/154822160360' -MaximumRedirection 0 -TimeoutSec 25 -Headers @{
+            Authorization = "Bearer $env:GITHUB_TOKEN"
+            Accept = 'application/vnd.github+json'
+          }
+          if ($job.id -ne 154822160360 -or $job.run_id -ne $run -or $job.head_sha -cne $source -or
+              $job.status -cne 'completed' -or $job.conclusion -cne 'success') { throw 'Wrong producer job.' }
+          $pins = @(
+            @{ id = 17183648145; name = 'ToyBoxes-x86_64-pc-windows-msvc'; length = 7406165; sha = 'e199c6f10d439a63192ef0e5979c9512cdc062d9b0a0da2d46d97c6270513f26'; file = 'windows.zip' }
+          )
+          foreach ($pin in $pins) {
+            $uri = "https://api.github.com/repos/muscat-yummy/ToyBoxes/actions/artifacts/$($pin.id)"
+            $metadata = Invoke-RestMethod -Uri $uri -MaximumRedirection 0 -TimeoutSec 25 -Headers @{
+              Authorization = "Bearer $env:GITHUB_TOKEN"
+              Accept = 'application/vnd.github+json'
+            }
+            $sha = $pin.sha
+            if ($metadata.id -ne $pin.id -or
+                $metadata.name -cne $pin.name -or
+                $metadata.workflow_run.id -ne $run -or
+                $metadata.workflow_run.head_sha -cne $source -or
+                $metadata.expired -ne $false -or
+                ([DateTimeOffset]$metadata.expires_at) -le [DateTimeOffset]::UtcNow -or
+                $metadata.size_in_bytes -ne $pin.length -or
+                $metadata.digest -cne "sha256:$sha") { throw 'Wrong official artifact metadata.' }
+            $wrapper = Join-Path $scratch.FullName $pin.file
+            # Only HTTPS; curl strips Authorization on a hostname change without --location-trusted.
+            curl.exe --disable --fail --silent --show-error --location --max-redirs 4 --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize $pin.length --header "Authorization: Bearer $env:GITHUB_TOKEN" --output $wrapper "$uri/zip"
+            if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $wrapper).Length -ne $pin.length -or
+                (Get-FileHash -LiteralPath $wrapper -Algorithm SHA256).Hash -ine $sha) { throw 'Wrong official artifact bytes.' }
+          }
+      - name: Verify scripts, prepare and check the exact derivative
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $prepare = 'scripts/package-windows-file-input-review.py'
+          $check = 'scripts/check-windows-file-input-review.py'
+          $package = 'scripts/package.py'
+          $pins = @{
+            $prepare = '4bc08bdd0462925d6923bc9aa782b1bb87aebafd9128941da43b77908e98abf6'
+            $check = '0d28396cd2a18ef9ff62c1827487e9b4c6e65d1432ad95d2b5247b200e69c7b9'
+            $package = '9d95080aeab2e85d773257d0ce6ba35d840c21bc6efc2929063d2431a0410ba7'
+            '.gitattributes' = '273192b0a4f0ec28929f66901bd124f568c9bfffcb4203bc9a09fd5dc4146cb5'
+          }
+          foreach ($script in $pins.Keys) {
+            if ((Get-FileHash -LiteralPath $script -Algorithm SHA256).Hash -ine $pins[$script]) { throw 'Wrong script bytes.' }
+          }
+          $scratch = $env:INPUT_REVIEW_SCRATCH
+          $output = Join-Path $scratch 'derivative'
+          $null = python $prepare --wrapper (Join-Path $scratch 'windows.zip') --output-dir $output
+          if ($LASTEXITCODE -ne 0) { throw 'Exact derivative preparation failed.' }
+          $archive = Join-Path $output 'ToyBoxes-Python-file-input-review-0019763-windows-x64.zip'
+          $sidecar = "$archive.sha256"
+          if ((Get-Item -LiteralPath $archive).Length -ne 3897138 -or
+              (Get-Item -LiteralPath $sidecar).Length -ne 124 -or
+              (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ine '1f8dc7b1619f6c16fc50df4755b5f85c6a652fa4e3736e562f04cd9128cf5f13' -or
+              (Get-FileHash -LiteralPath $sidecar -Algorithm SHA256).Hash -ine 'a5ed09107cd4bfe7ba454bb2c6c98db582aa3886cf58693036c1fe7373fe206f') { throw 'Wrong derivative bytes.' }
+          $receipt = Join-Path $scratch 'native.jsonl'
+          $wire = @(python $check --archive $archive --sidecar $sidecar --receipt $receipt)
+          if ($LASTEXITCODE -ne 0 -or $wire.Count -ne 1) {
+            if (Test-Path -LiteralPath $receipt -PathType Leaf) {
+              $item = Get-Item -LiteralPath $receipt -Force
+              if (-not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $item.Length -le 8192) {
+                $failure = Get-Content -LiteralPath $receipt -Tail 1 | ConvertFrom-Json
+                if ($failure.phase -ceq 'result') {
+                  @{
+                    case = if ($failure.case -cmatch '^[ab]$') { $failure.case } else { $null }
+                    error_code = if ($failure.error_code -cmatch '^E_[A-Z_]{1,30}$') { $failure.error_code } else { $null }
+                    capture_issue = if ($failure.capture_issue -cmatch '^[a-z_]{1,30}$') { $failure.capture_issue } else { $null }
+                    exact_output = $failure.exact_output -eq $true
+                    unchanged_no_pool = $failure.unchanged_no_pool -eq $true
+                  } | ConvertTo-Json -Compress | Write-Output
+                }
+              }
+            }
+            throw 'Exact Windows package witness did not pass.'
+          }
+          $prefix = 'WINDOWS_FILE_INPUT_REVIEW_VERIFIED '
+          if (-not $wire[0].StartsWith($prefix, [StringComparison]::Ordinal) -or $wire[0].Length -gt 4096) { throw 'Wrong native marker.' }
+          $result = $wire[0].Substring($prefix.Length) | ConvertFrom-Json
+          if ($result.phase -cne 'complete' -or $result.pass -ne $true -or $result.cleaned -ne $true -or
+              $result.producer.commit -cne '0019763fb89192fed2cc75296c9ddfcbdd49474b' -or
+              $result.producer.run -ne 50200709302 -or $result.producer.job -ne 154822160360 -or
+              $result.producer.artifact -ne 17183648145 -or
+              $result.producer.wrapper_sha256 -cne 'e199c6f10d439a63192ef0e5979c9512cdc062d9b0a0da2d46d97c6270513f26' -or
+              $result.producer.canonical_sha256 -cne 'd096597b38061e00cf2c119b11628a21da6b6ea9573e7e6853c434c07b545780' -or
+              $result.archive.bytes -ne 3897138 -or $result.PE.bytes -ne 1983488 -or
+              $result.archive.sha256 -cne '1f8dc7b1619f6c16fc50df4755b5f85c6a652fa4e3736e562f04cd9128cf5f13' -or
+              $result.PE.sha256 -cne '39fd19b3b2147f79b26afab7380461c6b02b6e7b77deabfef8c866bcc1c4e546' -or $result.outcomes.Count -ne 2 -or
+              $result.outcomes[0].case -cne 'a' -or $result.outcomes[1].case -cne 'b' -or
+              $result.outcomes[0].fuel -ne 21635746 -or $result.outcomes[1].fuel -ne 21662217) { throw 'Wrong native receipt.' }
+          $result | ConvertTo-Json -Depth 8 -Compress | Write-Output
+      - name: Clean only the owned review directory
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:INPUT_REVIEW_SCRATCH) { return }
+          $owned = [IO.Path]::GetFullPath($env:INPUT_REVIEW_SCRATCH)
+          $tempRoot = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd([IO.Path]::DirectorySeparatorChar)
+          if ([IO.Path]::GetDirectoryName($owned) -ine $tempRoot -or
+              [IO.Path]::GetFileName($owned) -cnotmatch '^[0-9a-f]{32}$') { throw 'Wrong cleanup root.' }
+          if (-not (Test-Path -LiteralPath $owned)) { throw 'Owned directory unexpectedly absent.' }
+          $rootItem = Get-Item -LiteralPath $owned -Force
+          if (-not $rootItem.PSIsContainer -or ($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid cleanup root.' }
+          $pending = [Collections.Generic.Stack[string]]::new()
+          $pending.Push($owned)
+          while ($pending.Count -gt 0) {
+            foreach ($item in (Get-ChildItem -LiteralPath ($pending.Pop()) -Force)) {
+              if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected cleanup reparse point.' }
+              if ($item.PSIsContainer) { $pending.Push($item.FullName) }
+            }
+          }
+          Remove-Item -LiteralPath $owned -Force -Recurse
+          if (Test-Path -LiteralPath $owned) { throw 'Owned directory cleanup incomplete.' }
+      - name: Record the verified result after cleanup
+        if: success()
+        shell: pwsh
+        run: |
+          Write-Output "WINDOWS_FILE_INPUT_PACKAGE_VERIFIED schema=1 review=$env:GITHUB_SHA tree=$env:INPUT_REVIEW_TREE source=0019763fb89192fed2cc75296c9ddfcbdd49474b run=50200709302 job=154822160360 artifact=17183648145 wrapper=e199c6f10d439a63192ef0e5979c9512cdc062d9b0a0da2d46d97c6270513f26 canonical=d096597b38061e00cf2c119b11628a21da6b6ea9573e7e6853c434c07b545780 derivative=1f8dc7b1619f6c16fc50df4755b5f85c6a652fa4e3736e562f04cd9128cf5f13 sidecar=a5ed09107cd4bfe7ba454bb2c6c98db582aa3886cf58693036c1fe7373fe206f pe=39fd19b3b2147f79b26afab7380461c6b02b6e7b77deabfef8c866bcc1c4e546 prepare=4bc08bdd0462925d6923bc9aa782b1bb87aebafd9128941da43b77908e98abf6 helper=0d28396cd2a18ef9ff62c1827487e9b4c6e65d1432ad95d2b5247b200e69c7b9 package=9d95080aeab2e85d773257d0ce6ba35d840c21bc6efc2929063d2431a0410ba7 attributes=273192b0a4f0ec28929f66901bd124f568c9bfffcb4203bc9a09fd5dc4146cb5 cases=2 cleaned=true"

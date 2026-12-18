@@ -10,3 +10,14 @@ runtimes/python/licenses/*.txt text eol=lf
 
 # Preserve digests of upstream static CRT notices.
 toolchain-notices/*.txt text eol=lf
+
+# Reproduce the exact native file-input review bundle across builders.
+/.gitattributes text eol=lf
+/examples/python/freezer-summary.py text eol=lf
+/examples/python/freezer-summary.toybox text eol=lf
+/examples/python/freezer-a.bin binary
+/examples/python/freezer-b.bin binary
+/review/python-file-input-windows/FIRST-RUN.ja.md text eol=lf
+/scripts/package.py text eol=lf
+/scripts/package-windows-file-input-review.py text eol=lf
+/scripts/check-windows-file-input-review.py text eol=lf
