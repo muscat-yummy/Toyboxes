@@ -595,6 +595,11 @@ message and no `data`. Success does not guarantee admission, safety,
 successful instantiation, or runtime I/O behavior. A later `run` or
 `start` re-reads the file and makes its own checks.
 
+To build a guest from source, see the [dependency-free Rust timetable
+example](examples/rust-headways/README.md). It compiles to ordinary Wasm,
+then uses this check and standalone file input. It does not run a native
+Rust executable inside ToyBoxes.
+
 ## JSON
 
 With `--json` the CLI writes one JSON object to stdout. Logs are embedded
