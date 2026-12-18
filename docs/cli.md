@@ -32,7 +32,7 @@ arbitrary manifests as guest data.
 | `logs NAME` | Print the last available managed log after completion, failure or stop. No live tail. |
 | `remove NAME` | Delete the inactive registration and its log. Leaves source files and pool intact. |
 | `run FILE [--memory SIZE] [--storage SIZE] [--cpu SHARE] [--fuel N]` | Execute once. Explicit flags override validated manifest values or direct-run defaults. |
-| `run FILE.toybox --input-file HOST_FILE` | Linux x86-64, macOS arm64 (Apple Silicon), and Windows x64 (MSVC). Copy one trusted local file into a one-shot Python guest's private filesystem. Requires an absent pool home. |
+| `run FILE.toybox --input-file HOST_FILE` | Linux x86-64, macOS arm64 (Apple Silicon), and Windows x64 (MSVC). Copy one trusted local file into a one-shot Wasm or Python guest's private filesystem. Requires an absent pool home. |
 | `--help`, `--version` | Print the command summary or package version. |
 
 Use `toyboxes` before each command. Flags take separate values. Add
@@ -98,13 +98,13 @@ for a single restart). `check-config --details` can check a manifest and
 entry metadata, but it does not prepare the input or guarantee that the
 registered job will start. No automatic retry is scheduled.
 
-### Give a one-shot Python guest one local file
+### Give a one-shot Wasm or Python guest one local file
 
 With a matching checked build for Linux x86-64, macOS arm64 (Apple Silicon),
 or Windows x64 (MSVC), `toyboxes run FILE.toybox --input-file HOST_FILE`
-accepts one explicit trusted local regular file. Use a Python manifest
-with `filesystem = "private"` and nonzero storage. Set `TOYBOXES_HOME`
-to a fresh nonexistent path in a private local directory you control;
+accepts one explicit trusted local regular file. Use an ordinary Wasm or
+Python manifest with `filesystem = "private"` and nonzero storage. Set
+`TOYBOXES_HOME` to a fresh nonexistent path in a private local directory you control;
 do not initialize that path. An existing home is refused, not bypassed.
 For example, in a POSIX shell, given such a manifest and local text file:
 
@@ -131,18 +131,19 @@ the file during the run. Synchronous disk operations can still block.
 
 The host read is capped at the smaller of the
 configured storage allowance and 65,536 bytes. The guest
-receives only the bytes, under the private file name `input`, and
-can read them with `toyboxes.read("input")`. The copy counts against
-the guest storage quota. Guest changes stay private and do not modify
-the source file or persist after exit. This is not a host mount or
+receives only the bytes, under the private file name `input`. Wasm
+uses the existing [private file read import](engine.md#guest-abi); Python
+calls `toyboxes.read("input")`. The copy is ready before execution and
+counts against the guest storage quota. Guest changes do not modify the
+source file or persist after exit. This is not a host mount or
 a new network or OS permission. Use only trusted local directories;
 this option does not protect against malicious filesystem changes or races
 and does not guarantee I/O latency. Python runtime selection is unchanged.
 
 The flag is not available with direct `.py` or `.wasm` files or managed
 commands. Unsupported targets refuse the operation without opening the
-input file. For a complete example, see [Summarize a freezer log from an
-explicit file](python-file-input.md).
+input file. See the [Wasm sensor summary](wasm-file-input.md) or the
+[Python freezer summary](python-file-input.md) for complete examples.
 
 ## Read-only diagnostics
 

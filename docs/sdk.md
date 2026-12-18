@@ -98,6 +98,11 @@ state live outside the guest VFS. A missing home selects a one-shot pool
 for `run` only. See [lifecycle and recovery](cli.md) before creating a
 long-running supervisor.
 
+`Managed::run_with_input_file(Spec, &Path)` is a separate one-shot operation
+for ordinary Wasm or Python, with no persistent registration or managed
+home. It uses the [same trusted-file and private storage rules](cli.md#give-a-one-shot-wasm-or-python-guest-one-local-file)
+as the CLI. The older `Managed::run_python_with_input_file` remains Python-only.
+
 ## Results and guest interface
 
 A host-side failure is `Err(Error { code, message })`. A scheduled guest

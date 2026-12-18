@@ -81,15 +81,15 @@ impl Session {
         }))
     }
 
-    pub(crate) fn run_python_with_input(
+    pub(crate) fn run_with_input(
         &self,
         spec: Spec,
         load_input: impl FnOnce() -> Result<Vec<u8>>,
     ) -> Result<Report> {
-        if spec.runtime != crate::Runtime::Python || !spec.filesystem {
+        if !spec.filesystem {
             return Err(Error::new(
                 "E_CONFIG",
-                "private input requires Python with private files",
+                "private input requires private files",
             ));
         }
         let specs = [spec];
@@ -97,7 +97,7 @@ impl Session {
         let mut jobs = machines(&specs)?;
         let job = jobs
             .first_mut()
-            .ok_or_else(|| Error::new("E_STATE", "missing prepared Python guest"))?;
+            .ok_or_else(|| Error::new("E_STATE", "missing prepared guest"))?;
         job.seed_private_input(load_input()?)?;
         engine::schedule(
             jobs,

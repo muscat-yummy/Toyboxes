@@ -176,14 +176,42 @@ impl Managed {
     /// (MSVC) apply their respective trusted local-file restrictions.
     /// An existing managed home is refused rather than bypassed.
     pub fn run_python_with_input_file(&self, spec: Spec, path: &std::path::Path) -> Result<Report> {
+        self.run_input_file(spec, path, true)
+    }
+
+    /// Run one ordinary Wasm or Python guest with one trusted local file.
+    /// The bytes become the private file `input`; the host path is not
+    /// exposed. Requires private files, positive storage and a nonexistent
+    /// managed home. The platform-specific trusted local-file restrictions
+    /// are the same as for [Self::run_python_with_input_file].
+    pub fn run_with_input_file(&self, spec: Spec, path: &std::path::Path) -> Result<Report> {
+        match spec.runtime {
+            Runtime::Python => self.run_python_with_input_file(spec, path),
+            Runtime::Wasm => self.run_input_file(spec, path, false),
+        }
+    }
+
+    fn run_input_file(
+        &self,
+        spec: Spec,
+        path: &std::path::Path,
+        python_only: bool,
+    ) -> Result<Report> {
         if !input_file::SUPPORTED {
             return Err(input_file::unsupported());
         }
         spec.validate()?;
-        if spec.runtime != Runtime::Python || !spec.filesystem || spec.limits.storage == 0 {
+        if (python_only && spec.runtime != Runtime::Python)
+            || !spec.filesystem
+            || spec.limits.storage == 0
+        {
             return Err(Error::new(
                 "E_CONFIG",
-                "input file requires Python with private files and positive storage",
+                if python_only {
+                    "input file requires Python with private files and positive storage"
+                } else {
+                    "input file requires private files and positive storage"
+                },
             ));
         }
         match fs::symlink_metadata(&self.home) {
@@ -201,7 +229,7 @@ impl Managed {
             .storage
             .min(crate::isolation::TRANSFER_CAP as u64);
         let session = Session::new(spec.limits)?;
-        session.run_python_with_input(spec, || input_file::read(path, cap))
+        session.run_with_input(spec, || input_file::read(path, cap))
     }
 
     fn admit(&self, db: &mut Catalog, names: &[String]) -> Result<Batch> {

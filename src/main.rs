@@ -265,7 +265,7 @@ fn execute(args: &[String]) -> Result<Output> {
             )?;
             spec.validate()?;
             let report = match input {
-                Some(path) => manager.run_python_with_input_file(spec, path)?,
+                Some(path) => manager.run_with_input_file(spec, path)?,
                 None => manager.run(spec)?,
             };
             Output::Reports(vec![report])
