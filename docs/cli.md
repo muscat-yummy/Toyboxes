@@ -38,6 +38,7 @@ arbitrary manifests as guest data.
 | `run FILE.toybox --input-file FIRST --aux-input-file SECOND` | Copy two trusted local files into a one-shot guest's private filesystem. Same platform and absent-pool rules as single file input. |
 | `run FILE.toybox --input-stdin` | Read one finite redirected regular file or pipe into private `input`. Linux x86-64 and macOS arm64 only; requires an absent pool home. |
 | `run FILE.toybox --output-stdout` | Export the private file `output` after a successful one-shot Wasm or Python run. Requires nonterminal stdout and an absent pool home. |
+| `run FILE.toybox --output-base64 --json` | Return the private file `output` as Base64 in the JSON success response of a one-shot run. Requires an absent pool home. |
 | `--help`, `--version` | Print the command summary or package version. |
 
 Use `toyboxes` before each command. Resource flags take separate values.
@@ -319,6 +320,34 @@ Check the exit status before using the result. No pool, host output
 path, or new guest permission is provided by this mode.
 
 See [Convert freezer readings to big-endian bytes](private-output.md).
+
+### Export a private file in JSON
+
+Use `toyboxes run FILE.toybox --output-base64 --json` when the consumer
+expects text. Like raw export, this requires an eligible one-shot manifest
+with private filesystem, nonzero storage and a fresh absent pool home.
+It uses the same fixed private file `output` and 65,536-byte limit.
+Do not combine it with `--output-stdout`. File input and raw stdin keep
+their own platform restrictions.
+
+A success response contains this object in `data`:
+
+```json
+{"schema_version":1,"encoding":"base64","byte_length":0,"content":""}
+```
+
+This is the exact empty-file case. Otherwise `content` is padded ASCII
+[RFC 4648 Base64](https://www.rfc-editor.org/rfc/rfc4648.html#section-4)
+with no line breaks and `byte_length` is the decoded byte count. A
+65,536-byte file encodes to 87,384 characters before JSON framing.
+The response contains no guest logs. ToyBoxes emits no private bytes
+until the guest has completed successfully and `output` exists. A
+failed JSON response has no `data`; do not use partial stdout on a
+write failure. Successful delivery to stdout does not prove the
+consumer kept it or that a file is durable. This mode does not add a
+host destination path.
+
+See [Read Base64 output in PowerShell](private-output.md#read-base64-output-in-powershell).
 
 ## Read-only diagnostics
 

@@ -236,3 +236,7 @@ GNU/Linux QA kept the old log through the resize. Two greeting jobs that were re
 2026-12-19T01:20:25+09:00 | Lead, Engine, CLI, Isolation, QA | DESIGN AND TEST
 A batch should not be half registered if a later manifest is invalid or collides with an existing name. Load the explicitly listed manifests, reuse the existing registration checks, and commit once. Keep single-file output unchanged; identify bulk failures by argument position without printing a local path.
 GNU Default and Slim kept the previous catalog and log on member failures, including when the second insertion would exceed 64 rows. A valid pair appeared in the catalog and ran only after an explicit start, with 70 fuel each. The existing Default CLI tests passed.
+
+2026-12-19T03:20:59+09:00 | Lead, Engine, CLI, Languages, Isolation, QA | DESIGN AND TEST
+A text-based caller should be able to receive a binary result without using shell byte redirection. Encode the same successful private output as padded Base64 only when explicitly requested in JSON. Keep the existing output cap, runtime checks, raw mode and guest permissions; no output path is added.
+GNU/Linux QA checked byte-exact NUL and FF, empty output, the full 65,536-byte result, and failures with no data. The source Python freezer example also matched its expected big-endian bytes. Existing raw output passed; Windows and macOS have not run this candidate.

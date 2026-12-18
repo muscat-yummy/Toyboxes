@@ -80,3 +80,51 @@ the summary: `pipefail` makes a failure in either command nonzero.
 A downstream ToyBoxes process cannot report the upstream exit status
 on its own. Keep the writer finite; there is no EOF wait timeout.
 `--input-stdin` is not available on Windows.
+
+## Read Base64 output in PowerShell
+
+Use `--output-base64 --json` when a text channel is easier to handle
+than raw bytes. This does not enable raw stdin on Windows or change the
+rules for raw stdout redirection. Use the trusted source checkout,
+matching Windows x64 Default executable, and local path restrictions
+above. From the checkout root, set `$exe` to the trusted executable's
+absolute path. Use a private `TEMP` directory on a local fixed volume.
+
+~~~powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $exe = 'C:\work\Toyboxes\target\release\toyboxes.exe'
+    $root = (Get-Location).ProviderPath
+    $recipe = Join-Path $root 'examples\python\freezer-big-endian.toybox'
+    $inputFile = Join-Path $root 'examples\python\freezer-a.bin'
+    $work = Join-Path $env:TEMP ('ToyBoxes-base64-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $work | Out-Null
+    $oldHome = [Environment]::GetEnvironmentVariable('TOYBOXES_HOME', 'Process')
+    $oldPython = [Environment]::GetEnvironmentVariable('TOYBOXES_PYTHON', 'Process')
+    try {
+        $env:TOYBOXES_HOME = Join-Path $work 'unused-pool'
+        Remove-Item Env:TOYBOXES_PYTHON -ErrorAction SilentlyContinue
+        $raw = & $exe run $recipe --input-file $inputFile --output-base64 --json
+        if ($LASTEXITCODE -ne 0) { throw 'ToyBoxes did not complete successfully.' }
+        $reply = ($raw -join "`n") | ConvertFrom-Json
+        $d = $reply.data
+        if ($reply.ok -ne $true -or $null -eq $d -or $d.schema_version -ne 1 -or
+            $d.encoding -cne 'base64' -or $d.content -isnot [string] -or
+            ($d.byte_length -isnot [int] -and $d.byte_length -isnot [long]) -or
+            $d.byte_length -ne 12) {
+            throw 'Unexpected ToyBoxes response.'
+        }
+        $bytes = [Convert]::FromBase64String($d.content)
+        if ($bytes.Length -ne $d.byte_length) { throw 'Decoded length differs.' }
+        [BitConverter]::ToString($bytes)
+    } finally {
+        [Environment]::SetEnvironmentVariable('TOYBOXES_HOME', $oldHome, 'Process')
+        [Environment]::SetEnvironmentVariable('TOYBOXES_PYTHON', $oldPython, 'Process')
+    }
+}
+~~~
+
+Expected display: `FF-38-FF-3D-FF-51-FF-60-FF-4B-FF-4A`. The example
+decodes with [.NET's FromBase64String](https://learn.microsoft.com/en-us/dotnet/api/system.convert.frombase64string)
+and displays the bytes; it does not write a host output file. This is a
+PowerShell recipe, not a claim of testing on physical Windows hardware.
