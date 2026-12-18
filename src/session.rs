@@ -111,6 +111,24 @@ impl Session {
         .ok_or_else(|| Error::new("E_STATE", "scheduler returned no outcome"))
     }
 
+    pub(crate) fn run_with_output(
+        &self,
+        spec: Spec,
+        load_input: impl FnOnce() -> Result<Option<Vec<u8>>>,
+    ) -> Result<Vec<u8>> {
+        let specs = [spec];
+        let mut leases = self.admit(&specs)?;
+        let mut job = machines(&specs)?
+            .pop()
+            .ok_or_else(|| Error::new("E_STATE", "missing prepared guest"))?;
+        if let Some(input) = load_input()? {
+            job.seed_private_input(input)?;
+        }
+        engine::schedule_with_output(job, |report| {
+            leases.remove(&report.name);
+        })
+    }
+
     fn admit<'s>(
         &self,
         specs: &'s [Spec],

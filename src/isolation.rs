@@ -253,6 +253,13 @@ impl Vfs {
         Ok(())
     }
 
+    pub(crate) fn take_output(&mut self) -> Result<Vec<u8>> {
+        let index = self.lookup("output")?.ok_or_else(absent)?;
+        let file = self.files.remove(index);
+        self.used -= file.data.len();
+        Ok(file.data)
+    }
+
     /// Replaces a whole file only once preflight and allocation succeed.
     pub fn write(&mut self, path: &str, data: &[u8]) -> Result<()> {
         let existing = self.lookup(path)?;

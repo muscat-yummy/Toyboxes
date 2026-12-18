@@ -666,7 +666,7 @@ pub(crate) fn schedule(
     stop: impl FnMut(&str, u64) -> bool,
     finish: impl FnMut(&Report),
 ) -> Vec<Report> {
-    schedule_inner(jobs, stop, finish, |_| {})
+    schedule_inner(jobs, stop, finish, |_| {}, |_| {})
 }
 
 /// Notify Managed of the boxes already finished in each normal queue pass.
@@ -676,7 +676,28 @@ pub(crate) fn schedule_managed(
     stop: impl FnMut(&str, u64) -> bool,
     finish_round: impl FnMut(&[Report]),
 ) -> Vec<Report> {
-    schedule_inner(jobs, stop, |_| {}, finish_round)
+    schedule_inner(jobs, stop, |_| {}, finish_round, |_| {})
+}
+
+pub(crate) fn schedule_with_output(job: Machine, finish: impl FnMut(&Report)) -> Result<Vec<u8>> {
+    let mut output = None;
+    let reports = schedule_inner(
+        vec![job],
+        |_, _| false,
+        finish,
+        |_| {},
+        |machine| {
+            output = Some(machine.store.data_mut().files.take_output());
+        },
+    );
+    let report = reports
+        .into_iter()
+        .next()
+        .ok_or_else(|| Error::new("E_STATE", "scheduler returned no outcome"))?;
+    if let Some(error) = report.error {
+        return Err(error);
+    }
+    output.ok_or_else(|| Error::new("E_STATE", "scheduler returned no private output outcome"))?
 }
 
 fn schedule_inner(
@@ -684,6 +705,7 @@ fn schedule_inner(
     mut stop: impl FnMut(&str, u64) -> bool,
     mut finish_one: impl FnMut(&Report),
     mut finish_round: impl FnMut(&[Report]),
+    mut on_success: impl FnMut(&mut Machine),
 ) -> Vec<Report> {
     let first = Instant::now();
     let mut queue: VecDeque<_> = jobs
@@ -728,6 +750,9 @@ fn schedule_inner(
                     Ok(true) => None,
                     Err(error) => Some(error),
                 };
+                if error.is_none() {
+                    on_success(machine);
+                }
                 let report = next.machine.finish(error);
                 finish_one(&report);
                 results.push(report);

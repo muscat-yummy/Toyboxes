@@ -214,22 +214,53 @@ impl Managed {
                 },
             ));
         }
-        match fs::symlink_metadata(&self.home) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => return Err(Error::new("E_IO", "cannot inspect managed home")),
-            Ok(_) => {
-                return Err(Error::new(
-                    "E_STATE",
-                    "input file requires a nonexistent managed home",
-                ));
-            }
-        }
+        self.require_absent_home("input file requires a nonexistent managed home")?;
         let cap = spec
             .limits
             .storage
             .min(crate::isolation::TRANSFER_CAP as u64);
         let session = Session::new(spec.limits)?;
         session.run_with_input(spec, || input_file::read(path, cap))
+    }
+
+    /// CLI bridge for exporting the successful one-shot guest's fixed private file.
+    #[doc(hidden)]
+    pub fn run_with_output_file(
+        &self,
+        spec: Spec,
+        input: Option<&std::path::Path>,
+    ) -> Result<Vec<u8>> {
+        if input.is_some() && !input_file::SUPPORTED {
+            return Err(input_file::unsupported());
+        }
+        spec.validate()?;
+        if !spec.filesystem || spec.limits.storage == 0 {
+            return Err(Error::new(
+                "E_CONFIG",
+                "output file requires private files and positive storage",
+            ));
+        }
+        self.require_absent_home(if input.is_some() {
+            "input file requires a nonexistent managed home"
+        } else {
+            "output file requires a nonexistent managed home"
+        })?;
+        let cap = spec
+            .limits
+            .storage
+            .min(crate::isolation::TRANSFER_CAP as u64);
+        let session = Session::new(spec.limits)?;
+        session.run_with_output(spec, || {
+            input.map(|path| input_file::read(path, cap)).transpose()
+        })
+    }
+
+    fn require_absent_home(&self, message: &'static str) -> Result<()> {
+        match fs::symlink_metadata(&self.home) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err(Error::new("E_IO", "cannot inspect managed home")),
+            Ok(_) => Err(Error::new("E_STATE", message)),
+        }
     }
 
     fn admit(&self, db: &mut Catalog, names: &[String]) -> Result<Batch> {

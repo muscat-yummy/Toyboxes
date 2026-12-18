@@ -140,10 +140,12 @@ arbitrary manifests as guest data.
 | `remove NAME` | Delete the inactive registration and its log. Leaves source files and pool intact. |
 | `run FILE [--memory SIZE] [--storage SIZE] [--cpu SHARE] [--fuel N]` | Execute once. Explicit flags override validated manifest values or direct-run defaults. |
 | `run FILE.toybox --input-file HOST_FILE` | Linux x86-64, macOS arm64 (Apple Silicon), and Windows x64 (MSVC). Copy one trusted local file into a one-shot Wasm or Python guest's private filesystem. Requires an absent pool home. |
+| `run FILE.toybox --output-stdout` | Export the private file `output` after a successful one-shot Wasm or Python run. Requires nonterminal stdout and an absent pool home. |
 | `--help`, `--version` | Print the command summary or package version. |
 
-Use `toyboxes` before each command. Flags take separate values. Add
-`--json` once for machine-readable output. No background daemon is started.
+Use `toyboxes` before each command. Resource flags take separate values.
+Add `--json` once for machine-readable output, except in raw output mode.
+No background daemon is started.
 
 See [First managed batch](docs/managed-quickstart.md) for the archive-based
 exercise in a disposable pool.
@@ -251,6 +253,29 @@ The flag is not available with direct `.py` or `.wasm` files or managed
 commands. Unsupported targets refuse the operation without opening the
 input file. See the [Wasm sensor summary](docs/wasm-file-input.md) or the
 [Python freezer summary](docs/python-file-input.md) for complete examples.
+
+### Export a private file to stdout
+
+Use `toyboxes run FILE.toybox --output-stdout` with an ordinary Wasm or
+Python manifest, `filesystem = "private"`, nonzero storage, and a fresh
+nonexistent `TOYBOXES_HOME`. The guest writes the fixed private name
+`output` using its existing file API. This file is charged to the same
+storage quota as all other private files and is at most 65,536 bytes.
+You can also pass the existing `--input-file HOST_FILE` on its supported
+targets and under its local-file restrictions.
+
+Use a binary-preserving pipe or redirect stdout to a new file in a
+trusted directory. The CLI rejects terminal stdout and `--json` in this
+mode. It writes only the exact file bytes, with no appended newline,
+report or guest logs. Diagnostics go to stderr. An existing empty
+`output` succeeds with zero bytes; a missing one is `E_NOT_FOUND`.
+Validation, setup and guest failures emit no bytes to stdout. A host
+write or flush error can leave a partial file or stream, and a shell
+can create or truncate its redirection target before the CLI starts.
+Check the exit status before using the result. No pool, host output
+path, or new guest permission is provided by this mode.
+
+See [Convert freezer readings to big-endian bytes](docs/private-output.md).
 
 ## Read-only diagnostics
 

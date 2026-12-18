@@ -7,7 +7,7 @@ mod stats_details;
 
 use serde::Serialize;
 use std::env;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use toyboxes::{
@@ -19,6 +19,7 @@ ToyBoxes - run a guest locally
 
   toyboxes run FILE [--memory 64MiB] [--storage 1MiB] [--cpu 0.25core] [--fuel N]
   toyboxes run FILE.toybox --input-file HOST_FILE  (Linux x86-64, macOS arm64, Windows x64 MSVC; no existing pool)
+  toyboxes run FILE.toybox --output-stdout [--input-file HOST_FILE]  (raw private output; redirect stdout)
   toyboxes init [--memory 128MiB] [--storage 8MiB] [--cpu 1core]
   toyboxes check-config FILE.toybox [--details]  (settings and entry metadata only)
   toyboxes check-wasm FILE.toybox  (preparation checks, no instantiation or run)
@@ -50,6 +51,8 @@ enum Output {
     Stats(Stats),
     StatsDetails(stats_details::StatsDetails),
     Reports(Vec<Report>),
+    #[serde(skip_serializing)]
+    Binary(Vec<u8>),
     Doctor(doctor::Diagnosis),
     ManifestDetails(manifest_details::ManifestDetails),
     WasmCheck {
@@ -94,6 +97,7 @@ impl Output {
     fn print(&self, out: &mut impl Write) -> io::Result<()> {
         match self {
             Self::Text(text) => plain(out, text)?,
+            Self::Binary(_) => return Err(io::Error::other("binary output requires raw stdout")),
             Self::Doctor(diagnosis) => diagnosis.print(out)?,
             Self::ManifestDetails(details) => details.print(out)?,
             Self::WasmCheck { .. } => writeln!(
@@ -201,7 +205,33 @@ fn options<'a>(
     Ok(())
 }
 
-fn execute(args: &[String]) -> Result<Output> {
+fn take_output_flag(args: &mut Vec<String>) -> Result<bool> {
+    let mut indices = args
+        .iter()
+        .enumerate()
+        .filter_map(|(index, arg)| (arg == "--output-stdout").then_some(index));
+    let Some(index) = indices.next() else {
+        return Ok(false);
+    };
+    if indices.next().is_some() {
+        return Err(usage("duplicate --output-stdout"));
+    }
+    if !matches!(args.as_slice(), [cmd, file, ..] if cmd == "run" && file.ends_with(".toybox"))
+        || index < 2
+        || !index.is_multiple_of(2)
+    {
+        return Err(usage(
+            "--output-stdout requires run with a .toybox manifest",
+        ));
+    }
+    if io::stdout().is_terminal() {
+        return Err(usage("--output-stdout requires redirected stdout"));
+    }
+    args.remove(index);
+    Ok(true)
+}
+
+fn execute(args: &[String], output_stdout: bool) -> Result<Output> {
     let Some((command, rest)) = args.split_first() else {
         return Ok(Output::Text(HELP.into()));
     };
@@ -264,6 +294,9 @@ fn execute(args: &[String]) -> Result<Output> {
                 Some(&mut input),
             )?;
             spec.validate()?;
+            if output_stdout {
+                return Ok(Output::Binary(manager.run_with_output_file(spec, input)?));
+            }
             let report = match input {
                 Some(path) => manager.run_with_input_file(spec, path)?,
                 None => manager.run(spec)?,
@@ -315,9 +348,12 @@ fn execute(args: &[String]) -> Result<Output> {
 fn dispatch() -> io::Result<ExitCode> {
     let mut args = env::args_os().skip(1).collect::<Vec<_>>();
     let flags = args.iter().filter(|v| *v == "--json").count();
+    let output_requested = args.iter().any(|v| v == "--output-stdout");
     args.retain(|v| v != "--json");
     let result = if flags > 1 {
         Err(usage("duplicate --json"))
+    } else if flags != 0 && output_requested {
+        Err(usage("--output-stdout cannot be combined with --json"))
     } else {
         args.into_iter()
             .map(|v| {
@@ -325,8 +361,22 @@ fn dispatch() -> io::Result<ExitCode> {
                     .map_err(|_| usage("arguments must be UTF-8"))
             })
             .collect::<Result<Vec<_>>>()
-            .and_then(|args| execute(&args))
+            .and_then(|mut args| {
+                let output_stdout = take_output_flag(&mut args)?;
+                execute(&args, output_stdout)
+            })
     };
+    if let Ok(Output::Binary(bytes)) = &result {
+        let mut out = io::stdout().lock();
+        if out.write_all(bytes).and_then(|()| out.flush()).is_err() {
+            plain(
+                &mut io::stderr().lock(),
+                "E_IO: cannot write private output to stdout",
+            )?;
+            return Ok(ExitCode::FAILURE);
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
     let data = result.as_ref().ok();
     let error = match &result {
         Err(e) => Some(e),
@@ -334,7 +384,7 @@ fn dispatch() -> io::Result<ExitCode> {
         _ => None,
     };
     let mut out = io::stdout().lock();
-    if flags != 0 {
+    if flags != 0 && !output_requested {
         let envelope = Envelope {
             ok: error.is_none(),
             error,
