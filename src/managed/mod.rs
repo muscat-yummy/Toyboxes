@@ -1,6 +1,7 @@
 //! Local foreground jobs. Per-job leases outlive short catalog transactions.
 mod catalog;
 mod input_file;
+mod input_stdin;
 use super::*;
 use crate::session::{machines, machines_with_error_context};
 use catalog::{Catalog, MAX_LOG, State, busy, discard, write_atomic};
@@ -253,6 +254,37 @@ impl Managed {
         session.run_with_output(spec, || {
             input.map(|path| input_file::read(path, cap)).transpose()
         })
+    }
+
+    /// CLI bridge for an explicit one-shot stdin input.
+    #[doc(hidden)]
+    pub fn run_with_stdin(&self, spec: Spec) -> Result<Report> {
+        let (session, cap) = self.stdin_session(&spec)?;
+        session.run_with_input(spec, || input_stdin::read(cap))
+    }
+
+    /// CLI bridge for an explicit one-shot stdin input and fixed private output.
+    #[doc(hidden)]
+    pub fn run_with_stdin_and_output(&self, spec: Spec) -> Result<Vec<u8>> {
+        let (session, cap) = self.stdin_session(&spec)?;
+        session.run_with_output(spec, || input_stdin::read(cap).map(Some))
+    }
+
+    fn stdin_session(&self, spec: &Spec) -> Result<(Session, usize)> {
+        input_stdin::check()?;
+        spec.validate()?;
+        if !spec.filesystem || spec.limits.storage == 0 {
+            return Err(Error::new(
+                "E_CONFIG",
+                "stdin input requires private files and positive storage",
+            ));
+        }
+        self.require_absent_home("stdin input requires a nonexistent managed home")?;
+        let cap = spec
+            .limits
+            .storage
+            .min(crate::isolation::TRANSFER_CAP as u64) as usize;
+        Ok((Session::new(spec.limits)?, cap))
     }
 
     fn require_absent_home(&self, message: &'static str) -> Result<()> {

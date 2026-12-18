@@ -33,6 +33,7 @@ arbitrary manifests as guest data.
 | `remove NAME` | Delete the inactive registration and its log. Leaves source files and pool intact. |
 | `run FILE [--memory SIZE] [--storage SIZE] [--cpu SHARE] [--fuel N]` | Execute once. Explicit flags override validated manifest values or direct-run defaults. |
 | `run FILE.toybox --input-file HOST_FILE` | Linux x86-64, macOS arm64 (Apple Silicon), and Windows x64 (MSVC). Copy one trusted local file into a one-shot Wasm or Python guest's private filesystem. Requires an absent pool home. |
+| `run FILE.toybox --input-stdin` | Read one finite redirected regular file or pipe into private `input`. Linux x86-64 and macOS arm64 only; requires an absent pool home. |
 | `run FILE.toybox --output-stdout` | Export the private file `output` after a successful one-shot Wasm or Python run. Requires nonterminal stdout and an absent pool home. |
 | `--help`, `--version` | Print the command summary or package version. |
 
@@ -146,6 +147,31 @@ The flag is not available with direct `.py` or `.wasm` files or managed
 commands. Unsupported targets refuse the operation without opening the
 input file. See the [Wasm sensor summary](wasm-file-input.md) or the
 [Python freezer summary](python-file-input.md) for complete examples.
+
+### Read a finite input from stdin
+
+On Linux x86-64 or macOS arm64, `toyboxes run FILE.toybox --input-stdin`
+can read an already-open regular file or pipe supplied by the operator.
+Use a trusted, finite binary source, not a terminal, and use private
+storage with an absent pool home as for `--input-file`. The two input
+flags cannot be combined. Windows and other targets refuse this mode
+without inspecting or reading stdin; supported platforms can still
+use `--input-file` under its own rules.
+
+Admission and guest preparation finish before the host reads data. The
+CLI stages all bytes through EOF into the fixed private file `input`
+before running the guest. The cap is the smaller of configured storage
+and 65,536 bytes; at the cap, a single extra byte detects overflow.
+The host refuses oversized or unreadable input without running the guest.
+An empty input is a real empty private file. The guest does not read
+from host stdin, and without this flag the CLI does not read stdin.
+
+Do not share the stream with another reader. A pipe may block until
+the producer closes its write end. This mode has no input timeout.
+ToyBoxes does not know the producer's exit
+status; check both commands in a pipeline. Add `--output-stdout`
+for binary output instead of logs, or keep normal output (including
+`--json`). See the [freezer pipeline](private-output.md#pass-the-result-to-another-guest).
 
 ### Export a private file to stdout
 

@@ -46,3 +46,37 @@ A successful CLI exit means it was able to write and flush to stdout as
 reported by the host. It does not guarantee that a downstream reader
 kept the bytes or that a redirected file is durable. Do not use the
 destination after a nonzero exit; host I/O errors can leave a prefix.
+
+## Pass the result to another guest
+
+On Linux x86-64 or Apple Silicon, send the big-endian result directly
+to the [second Python guest](../examples/python/freezer-from-big-endian.py).
+No intermediate host file is needed. From the trusted checkout root,
+with a matching Default build and a trusted local `TMPDIR`, run in Bash:
+
+~~~bash
+(
+    set -e -o pipefail
+    unset TOYBOXES_PYTHON
+    work=$(mktemp -d)
+    export TOYBOXES_HOME="$work/unused-pool"
+    toyboxes run examples/python/freezer-big-endian.toybox \
+        --input-file examples/python/freezer-a.bin --output-stdout |
+    toyboxes run examples/python/freezer-from-big-endian.toybox --input-stdin
+)
+~~~
+
+Expected summary:
+
+~~~text
+{"samples":6,"warm_samples":2,"min_tenths":-200,"max_tenths":-160,"sum_tenths":-1093}
+~~~
+
+The first command writes only binary stdout. The second waits for EOF,
+then runs on its own private copy and prints a normal report. Each has
+its own guest storage and fuel. Neither guest sees a host stream or
+owns the other guest's state. Check the pipeline status before using
+the summary: `pipefail` makes a failure in either command nonzero.
+A downstream ToyBoxes process cannot report the upstream exit status
+on its own. Keep the writer finite; there is no EOF wait timeout.
+`--input-stdin` is not available on Windows.

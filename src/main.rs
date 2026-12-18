@@ -19,7 +19,8 @@ ToyBoxes - run a guest locally
 
   toyboxes run FILE [--memory 64MiB] [--storage 1MiB] [--cpu 0.25core] [--fuel N]
   toyboxes run FILE.toybox --input-file HOST_FILE  (Linux x86-64, macOS arm64, Windows x64 MSVC; no existing pool)
-  toyboxes run FILE.toybox --output-stdout [--input-file HOST_FILE]  (raw private output; redirect stdout)
+  toyboxes run FILE.toybox --input-stdin  (redirected finite input; Linux x86-64 and macOS arm64)
+  toyboxes run FILE.toybox --output-stdout [--input-file HOST_FILE | --input-stdin]  (raw private output; redirect stdout)
   toyboxes init [--memory 128MiB] [--storage 8MiB] [--cpu 1core]
   toyboxes check-config FILE.toybox [--details]  (settings and entry metadata only)
   toyboxes check-wasm FILE.toybox  (preparation checks, no instantiation or run)
@@ -205,33 +206,66 @@ fn options<'a>(
     Ok(())
 }
 
-fn take_output_flag(args: &mut Vec<String>) -> Result<bool> {
-    let mut indices = args
-        .iter()
-        .enumerate()
-        .filter_map(|(index, arg)| (arg == "--output-stdout").then_some(index));
-    let Some(index) = indices.next() else {
-        return Ok(false);
-    };
-    if indices.next().is_some() {
-        return Err(usage("duplicate --output-stdout"));
-    }
-    if !matches!(args.as_slice(), [cmd, file, ..] if cmd == "run" && file.ends_with(".toybox"))
-        || index < 2
-        || !index.is_multiple_of(2)
-    {
-        return Err(usage(
-            "--output-stdout requires run with a .toybox manifest",
-        ));
-    }
-    if io::stdout().is_terminal() {
-        return Err(usage("--output-stdout requires redirected stdout"));
-    }
-    args.remove(index);
-    Ok(true)
+#[derive(Default)]
+struct StreamMode {
+    stdin: bool,
+    stdout: bool,
 }
 
-fn execute(args: &[String], output_stdout: bool) -> Result<Output> {
+fn take_stream_flags(args: &mut Vec<String>) -> Result<StreamMode> {
+    let Some(first_flag) = args
+        .iter()
+        .find(|arg| matches!(arg.as_str(), "--input-stdin" | "--output-stdout"))
+    else {
+        return Ok(StreamMode::default());
+    };
+    if !matches!(args.as_slice(), [cmd, file, ..] if cmd == "run" && file.ends_with(".toybox")) {
+        return Err(usage(if first_flag == "--input-stdin" {
+            "--input-stdin requires run with a .toybox manifest"
+        } else {
+            "--output-stdout requires run with a .toybox manifest"
+        }));
+    }
+
+    let mut mode = StreamMode::default();
+    let mut file_input = false;
+    let mut rest = args.split_off(2).into_iter();
+    while let Some(flag) = rest.next() {
+        match flag.as_str() {
+            "--input-stdin" if mode.stdin => return Err(usage("duplicate --input-stdin")),
+            "--output-stdout" if mode.stdout => return Err(usage("duplicate --output-stdout")),
+            "--input-stdin" => mode.stdin = true,
+            "--output-stdout" => mode.stdout = true,
+            _ => {
+                let value = rest
+                    .next()
+                    .ok_or_else(|| usage("each option needs one value"))?;
+                if matches!(value.as_str(), "--input-stdin" | "--output-stdout") {
+                    return Err(usage("stream flags cannot be used as option values"));
+                }
+                file_input |= flag == "--input-file";
+                args.extend([flag, value]);
+            }
+        }
+    }
+    if mode.stdin && file_input {
+        return Err(usage("--input-stdin cannot be combined with --input-file"));
+    }
+    // On Windows, reject a valid stdin mode before either stream is inspected.
+    #[cfg(target_os = "windows")]
+    if mode.stdin {
+        return Err(Error::new(
+            "E_CONFIG",
+            "stdin input is supported only on Linux x86-64 and macOS arm64",
+        ));
+    }
+    if mode.stdout && io::stdout().is_terminal() {
+        return Err(usage("--output-stdout requires redirected stdout"));
+    }
+    Ok(mode)
+}
+
+fn execute(args: &[String], streams: StreamMode) -> Result<Output> {
     let Some((command, rest)) = args.split_first() else {
         return Ok(Output::Text(HELP.into()));
     };
@@ -294,12 +328,18 @@ fn execute(args: &[String], output_stdout: bool) -> Result<Output> {
                 Some(&mut input),
             )?;
             spec.validate()?;
-            if output_stdout {
-                return Ok(Output::Binary(manager.run_with_output_file(spec, input)?));
+            if streams.stdout {
+                let bytes = if streams.stdin {
+                    manager.run_with_stdin_and_output(spec)?
+                } else {
+                    manager.run_with_output_file(spec, input)?
+                };
+                return Ok(Output::Binary(bytes));
             }
-            let report = match input {
-                Some(path) => manager.run_with_input_file(spec, path)?,
-                None => manager.run(spec)?,
+            let report = match (streams.stdin, input) {
+                (true, _) => manager.run_with_stdin(spec)?,
+                (false, Some(path)) => manager.run_with_input_file(spec, path)?,
+                (false, None) => manager.run(spec)?,
             };
             Output::Reports(vec![report])
         }
@@ -362,8 +402,8 @@ fn dispatch() -> io::Result<ExitCode> {
             })
             .collect::<Result<Vec<_>>>()
             .and_then(|mut args| {
-                let output_stdout = take_output_flag(&mut args)?;
-                execute(&args, output_stdout)
+                let streams = take_stream_flags(&mut args)?;
+                execute(&args, streams)
             })
     };
     if let Ok(Output::Binary(bytes)) = &result {
