@@ -1,4 +1,4 @@
-# Summarize a freezer log from an explicit file
+# Summarize and compare freezer logs
 
 The [freezer example](../examples/python/freezer-summary.py) counts readings
 warmer than −18 °C and reports the minimum, maximum and sum. Its input is
@@ -8,17 +8,20 @@ input fails without a summary.
 
 Use a current **Default** ZIP for GNU Linux x86-64, Apple Silicon macOS,
 or Windows x64 (MSVC) that includes `examples/python/freezer-summary.toybox`
-and `freezer-a.bin` / `freezer-b.bin` alongside it. Slim and older ZIPs omit
-these files. [Verify and extract the archive](install.md#extract-and-run)
+and `freezer-a.bin` / `freezer-b.bin` alongside it. To compare both files,
+choose a Default ZIP that also contains `freezer-compare.toybox` and
+`freezer-compare.py`. Older Default ZIPs can include just the single-file
+example; Slim ZIPs omit these examples. [Verify and extract the archive](install.md#extract-and-run)
 before running the sample. No source checkout, host Python, Rust or network
-is needed. From a trusted source checkout, the same four files are under
+is needed. From a trusted source checkout, the same example files are under
 `examples/python`; use the path to your own compatible Default executable.
 
 The input must be a trusted regular local file. The guest sees a copy
 named `input`, not the host path, and has no access to the source directory.
 Keep the file and its path unchanged during the run. The commands below
 select the embedded interpreter and a fresh absent pool path rather than
-using your existing pool.
+using your existing pool. The comparison reads two files into `input`
+and `input2`. Keep both stationary; this is not an atomic snapshot.
 
 ## GNU Linux x86-64 and macOS arm64
 
@@ -34,6 +37,8 @@ path component is not a symlink.
     export TOYBOXES_HOME="$work/unused-pool"
     ./bin/toyboxes run examples/python/freezer-summary.toybox --input-file examples/python/freezer-a.bin
     ./bin/toyboxes run examples/python/freezer-summary.toybox --input-file examples/python/freezer-b.bin
+    ./bin/toyboxes run examples/python/freezer-compare.toybox \
+        --input-file examples/python/freezer-a.bin --aux-input-file examples/python/freezer-b.bin --json
 )
 ~~~
 
@@ -64,6 +69,11 @@ OS execution warnings or blocks.
             & $exe run $recipe --input-file $inputFile
             if ($LASTEXITCODE -ne 0) { throw 'ToyBoxes did not complete successfully.' }
         }
+        $compare = Join-Path $root 'examples\python\freezer-compare.toybox'
+        $a = Join-Path $root 'examples\python\freezer-a.bin'
+        $b = Join-Path $root 'examples\python\freezer-b.bin'
+        & $exe run $compare --input-file $a --aux-input-file $b --json
+        if ($LASTEXITCODE -ne 0) { throw 'ToyBoxes did not complete successfully.' }
     } finally {
         [Environment]::SetEnvironmentVariable('TOYBOXES_HOME', $oldHome, 'Process')
         [Environment]::SetEnvironmentVariable('TOYBOXES_PYTHON', $oldPython, 'Process')
@@ -73,12 +83,20 @@ OS execution warnings or blocks.
 
 ## Expected output
 
-Each command prints one JSON summary as ordinary guest output. A and B,
+The first two commands print one JSON summary each as ordinary guest output. A and B,
 respectively:
 
 ~~~text
 {"samples":6,"warm_samples":2,"min_tenths":-200,"max_tenths":-160,"sum_tenths":-1093}
 {"samples":6,"warm_samples":3,"min_tenths":-200,"max_tenths":-160,"sum_tenths":-1081}
+~~~
+
+The third command returns a JSON report. Its `data[0].logs` field contains
+the following line, with a final newline. One reading changed and crossed
+above −18 °C; changes are measured in tenths of a degree Celsius.
+
+~~~json
+{"samples":6,"changed":1,"crossed_warm":1,"sum_delta_tenths":12,"max_abs_delta_tenths":12}
 ~~~
 
 The synthetic files contain `-200, -195, -175, -160, -181`, then `-182`

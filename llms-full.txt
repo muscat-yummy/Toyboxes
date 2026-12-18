@@ -359,19 +359,8 @@ the guest executes. Keep both files stable: this is not an atomic
 two-file snapshot. The guest cannot see either host path, and neither
 copy persists after the one-shot run.
 
-For example, from the checkout root in a POSIX shell:
-
-```sh
-work=$(mktemp -d) &&
-TOYBOXES_HOME="$work/absent-pool" toyboxes run examples/python/freezer-compare.toybox \
-  --input-file examples/python/freezer-a.bin --aux-input-file examples/python/freezer-b.bin --json
-```
-
-The report's `logs` field contains this comparison followed by a newline:
-
-```json
-{"samples":6,"changed":1,"crossed_warm":1,"sum_delta_tenths":12,"max_abs_delta_tenths":12}
-```
+See the [freezer comparison](docs/python-file-input.md) for POSIX and PowerShell
+commands with a matching Default ZIP or trusted source checkout.
 
 Auxiliary input needs a manifest and the primary file flag. It cannot
 be combined with `--input-stdin` or used with managed commands. Use

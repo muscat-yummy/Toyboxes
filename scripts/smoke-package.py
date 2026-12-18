@@ -219,6 +219,55 @@ def smoke_freezer(command, examples, pool):
              "freezer run changed packaged input or created a pool")
 
 
+FREEZER_PAIR_FILES = {
+    "freezer-compare.py": (1055, "cdbdbc615918275aca184ba4c86741fb680c4414d414bbaa2f221a6db47e6065"),
+    "freezer-compare.toybox": (182, "3a7018f2312bf5201a3e2d361d8169e2c59afb11830447ce9ffbd04a72d35965"),
+}
+
+
+def inspect_freezer_pair(root, metadata):
+    enabled = metadata["variant"] == "default" and metadata["target"] in (
+        "x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-pc-windows-msvc",
+    )
+    for name, (length, digest) in FREEZER_PAIR_FILES.items():
+        path = root / "examples" / "python" / name
+        if enabled:
+            need(path.is_file() and path.stat().st_size == length and sha(path) == digest,
+                 f"missing or incorrect paired freezer sample: {name}")
+        else:
+            need(not os.path.lexists(path), f"unexpected paired freezer sample: {name}")
+    return enabled
+
+
+def smoke_freezer_pair(command, examples, pool):
+    """Verify the packaged A-to-B comparison without starting a pool."""
+    sample = examples / "python"
+    files = {**FREEZER_FILES, **FREEZER_PAIR_FILES}
+
+    def fingerprint():
+        return {name: (path.read_bytes(), path.stat().st_mtime_ns)
+                for name in files if (path := sample / name).is_file()}
+
+    before = fingerprint()
+    need(len(before) == len(files) and not os.path.lexists(pool),
+         "paired freezer sample requires complete input and an absent pool")
+    reports = command("run", sample / "freezer-compare.toybox",
+                      "--input-file", sample / "freezer-a.bin",
+                      "--aux-input-file", sample / "freezer-b.bin")
+    need(isinstance(reports, list) and len(reports) == 1 and isinstance(reports[0], dict),
+         "unexpected paired freezer report shape")
+    fuel = reports[0].get("fuel_used")
+    logs = json.dumps({
+        "samples": 6, "changed": 1, "crossed_warm": 1,
+        "sum_delta_tenths": 12, "max_abs_delta_tenths": 12,
+    }, separators=(",", ":")) + "\n"
+    need(type(fuel) is int and 0 < fuel <= 100_000_000
+         and reports == [{"name": "freezer-compare", "fuel_used": fuel, "logs": logs, "error": None}],
+         "unexpected paired freezer report")
+    need(fingerprint() == before and not os.path.lexists(pool),
+         "paired freezer run changed packaged input or created a pool")
+
+
 def linux_dependencies(path, *, static=False):
     """Inspect program headers and linkage, not libc identity or execution."""
     data = path.read_bytes()
@@ -411,6 +460,7 @@ def smoke(root, metadata, exe, scratch, expects_python, as_mib=None, exercise_st
     need(system == platform.system() and platform.machine().lower() in arches,
          f"not on a native test host for {metadata['target']}")
     freezer_checked = inspect_freezer(root, metadata)
+    freezer_pair_checked = inspect_freezer_pair(root, metadata)
     cwd = scratch / "operator data"
     empty_path = scratch / "empty PATH"
     home = scratch / "home"
@@ -471,6 +521,8 @@ def smoke(root, metadata, exe, scratch, expects_python, as_mib=None, exercise_st
         command("run", examples / "python" / "main.py", "--memory", "32MiB", error="E_PYTHON_RUNTIME")
     if freezer_checked:
         smoke_freezer(command, examples, pool)
+    if freezer_pair_checked:
+        smoke_freezer_pair(command, examples, pool)
     need(not pool.exists(), "standalone run unexpectedly initialized a pool")
 
     command("init", "--memory", "128MiB", "--cpu", "0.5core")
@@ -491,7 +543,7 @@ def smoke(root, metadata, exe, scratch, expects_python, as_mib=None, exercise_st
         smoke_stop(command, exe, examples, cwd, env, preexec)
     if exercise_load_retry:
         smoke_load_retry(command, examples, cwd, hello)
-    return freezer_checked
+    return freezer_checked, freezer_pair_checked
 
 
 def main():
@@ -516,7 +568,7 @@ def main():
             target = metadata["target"]
             linux = target in (MUSL_TARGET, "x86_64-unknown-linux-gnu")
             libs = linux_dependencies(exe, static=(target == MUSL_TARGET)) if linux else None
-            freezer_checked = smoke(root, metadata, exe, scratch, expects_python, args.linux_as_mib, args.exercise_stop,
+            freezer_checked, freezer_pair_checked = smoke(root, metadata, exe, scratch, expects_python, args.linux_as_mib, args.exercise_stop,
                   exercise_load_retry=args.exercise_load_retry)
         result = {
             "package": package.name, "sha256": digest, "target": target,
@@ -527,6 +579,8 @@ def main():
             result["preparation_retry_checked"] = True
         if freezer_checked:
             result["freezer_file_input_checked"] = True
+        if freezer_pair_checked:
+            result["freezer_paired_input_checked"] = True
         print(json.dumps(result))
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError, TypeError,
             zipfile.BadZipFile, struct.error) as exc:

@@ -1,6 +1,7 @@
 """Small validation fixtures for the independent package smoke checker."""
 from io import BytesIO
 from pathlib import Path
+import hashlib
 import runpy
 import stat
 import struct
@@ -152,6 +153,12 @@ class FreezerInventoryValidation(unittest.TestCase):
         "examples/python/freezer-summary.toybox",
         "examples/python/freezer-a.bin",
         "examples/python/freezer-b.bin",
+        "examples/python/freezer-compare.py",
+        "examples/python/freezer-compare.toybox",
+    }
+    pair_pins = {
+        "examples/python/freezer-compare.py": "cdbdbc615918275aca184ba4c86741fb680c4414d414bbaa2f221a6db47e6065",
+        "examples/python/freezer-compare.toybox": "3a7018f2312bf5201a3e2d361d8169e2c59afb11830447ce9ffbd04a72d35965",
     }
     targets = {
         "x86_64-unknown-linux-gnu": True,
@@ -164,6 +171,7 @@ class FreezerInventoryValidation(unittest.TestCase):
     def test_packager_and_inspector_agree_only_for_exact_supported_default_targets(self):
         package = runpy.run_path(str(Path(__file__).with_name("package.py")))
         read_policy = functions["inspect_freezer"]
+        read_pair_policy = functions["inspect_freezer_pair"]
         for target, supported in self.targets.items():
             for variant in ("default", "slim"):
                 enabled = supported and variant == "default"
@@ -182,8 +190,20 @@ class FreezerInventoryValidation(unittest.TestCase):
                         file.write_bytes(blob)
                     info = {"target": target, "variant": variant}
                     self.assertIs(read_policy(root, info), enabled)
-                    sample = root / "examples/python/freezer-a.bin"
+                    self.assertIs(read_pair_policy(root, info), enabled)
                     if enabled:
+                        for name, digest in self.pair_pins.items():
+                            sample = root / name
+                            original = sample.read_bytes()
+                            self.assertEqual(hashlib.sha256(original).hexdigest(), digest)
+                            sample.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+                            with self.assertRaisesRegex(ValueError, "missing or incorrect paired freezer sample"):
+                                read_pair_policy(root, info)
+                            sample.unlink()
+                            with self.assertRaisesRegex(ValueError, "missing or incorrect paired freezer sample"):
+                                read_pair_policy(root, info)
+                            sample.write_bytes(original)
+                        sample = root / "examples/python/freezer-a.bin"
                         original = sample.read_bytes()
                         sample.write_bytes(bytes([original[0] ^ 1]) + original[1:])
                         with self.assertRaisesRegex(ValueError, "missing or incorrect freezer sample"):
@@ -192,7 +212,12 @@ class FreezerInventoryValidation(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "missing or incorrect freezer sample"):
                             read_policy(root, info)
                     else:
+                        sample = root / "examples/python/freezer-compare.py"
                         sample.parent.mkdir(parents=True, exist_ok=True)
+                        sample.write_bytes(b"ordinary extra sample")
+                        with self.assertRaisesRegex(ValueError, "unexpected paired freezer sample"):
+                            read_pair_policy(root, info)
+                        sample = root / "examples/python/freezer-a.bin"
                         sample.write_bytes(b"ordinary extra sample")
                         with self.assertRaisesRegex(ValueError, "unexpected freezer sample"):
                             read_policy(root, info)

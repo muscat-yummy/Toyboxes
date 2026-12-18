@@ -54,6 +54,8 @@ FILE_INPUT_SAMPLE_TARGETS = frozenset((
     "x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-pc-windows-msvc",
 ))
 FILE_INPUT_SAMPLES = {
+    "examples/python/freezer-compare.py": "cdbdbc615918275aca184ba4c86741fb680c4414d414bbaa2f221a6db47e6065",
+    "examples/python/freezer-compare.toybox": "3a7018f2312bf5201a3e2d361d8169e2c59afb11830447ce9ffbd04a72d35965",
     "examples/python/freezer-summary.py": "f8103b47d932851dbf6031eb4cd51fdfa45acf6d801fb5f147b4d371228ca6cf",
     "examples/python/freezer-summary.toybox": "1add4aefec6e8217e5bc7a00014e95295f5d41a3391374bacb9e18a7c68dff7b",
     "examples/python/freezer-a.bin": "5122a3ed620e7fd953abcd1b692be8694fffd90971d649c96411ceab32f79b4b",

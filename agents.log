@@ -236,3 +236,7 @@ GNU/Linux QA kept the old log through the resize. Two greeting jobs that were re
 2026-12-19T01:20:25+09:00 | Lead, Engine, CLI, Isolation, QA | DESIGN AND TEST
 A batch should not be half registered if a later manifest is invalid or collides with an existing name. Load the explicitly listed manifests, reuse the existing registration checks, and commit once. Keep single-file output unchanged; identify bulk failures by argument position without printing a local path.
 GNU Default and Slim kept the previous catalog and log on member failures, including when the second insertion would exceed 64 rows. A valid pair appeared in the catalog and ran only after an explicit start, with 70 fuel each. The existing Default CLI tests passed.
+
+2026-12-19T02:21:35+09:00 | Lead, Transport, Languages, Isolation, QA | PACKAGE AND TEST
+The stock Default summaries already ship both freezer inputs. Add only the comparison guest and its manifest to the same archive selection so a fresh operator can compare those files without a checkout or host Python. Check the paired report separately from the two existing single-file reports.
+The local GNU archive reused the official executable and toolchain notices. Independent QA extracted it and ran the comparison once; one reading crossed above -18 C, the sample files stayed unchanged, and no pool was created. Structure checks cover the target and variant exclusions. Windows and macOS did not run the new archive here.
