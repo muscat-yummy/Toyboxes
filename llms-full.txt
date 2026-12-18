@@ -139,6 +139,7 @@ arbitrary manifests as guest data.
 | `logs NAME` | Print the last available managed log after completion, failure or stop. No live tail. |
 | `remove NAME` | Delete the inactive registration and its log. Leaves source files and pool intact. |
 | `run FILE [--memory SIZE] [--storage SIZE] [--cpu SHARE] [--fuel N]` | Execute once. Explicit flags override validated manifest values or direct-run defaults. |
+| `run FILE.toybox --input-file HOST_FILE` | Linux x86-64 only. Copy one trusted local file into a one-shot Python guest's private filesystem. Requires an absent pool home. |
 | `--help`, `--version` | Print the command summary or package version. |
 
 Use `toyboxes` before each command. Flags take separate values. Add
@@ -203,6 +204,36 @@ issue `toyboxes start hello receipt` again (or `toyboxes restart receipt`
 for a single restart). `check-config --details` can check a manifest and
 entry metadata, but it does not prepare the input or guarantee that the
 registered job will start. No automatic retry is scheduled.
+
+### Give a one-shot Python guest one local file
+
+On Linux x86-64, `toyboxes run FILE.toybox --input-file HOST_FILE`
+accepts one explicit trusted local regular file. Use a Python manifest
+with `filesystem = "private"` and nonzero storage. Set `TOYBOXES_HOME`
+to a fresh nonexistent path in a private local directory you control;
+do not initialize that path. An existing home is refused, not bypassed.
+For example, in a POSIX shell, given such a manifest and local text file:
+
+```sh
+work=$(mktemp -d) &&
+TOYBOXES_HOME="$work/absent-pool" toyboxes run ./example.toybox --input-file ./readings.txt
+```
+
+The file may be given by relative or absolute path. Do not use stdin
+or a symlink, FIFO, or device. The host read is capped at the smaller
+of the configured storage allowance and 65,536 bytes. The guest
+receives only the bytes, under the private file name `input`, and
+can read them with `toyboxes.read("input")`. The copy counts against
+the guest storage quota. Guest changes stay private and do not modify
+the source file or persist after exit. This is not a host mount or
+a new network or OS permission. Use only trusted local directories;
+this option is not a guarantee against malicious filesystem changes
+or blocking on unusual mounts. Python runtime selection is unchanged.
+
+The flag is not available with direct `.py` or `.wasm` files or managed
+commands. Unsupported targets refuse the operation without opening the
+input file. For a complete example, see [Summarize a freezer log from an
+explicit file](docs/python-file-input.md).
 
 ## Read-only diagnostics
 
@@ -277,7 +308,7 @@ Except for `name`, `entry`, `runtime` and `env` this shows guest defaults.
   fractional digits. `fuel` is a positive integer budget over one run.
   A larger CPU share changes fuel delivery, not the lifetime budget.
   See [scheduling](docs/engine.md) for what counts towards the meter.
-- `filesystem` is `private` (one initially empty, in-memory guest filesystem)
+- `filesystem` is `private` (one fresh in-memory guest filesystem)
   or `none` (deny file calls). The full configured storage amount counts
   against pool capacity even when files are disabled. For no reservation
   set `storage = "0B"` too. `network` accepts only `deny`, and `restart`

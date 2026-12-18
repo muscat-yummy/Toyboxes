@@ -18,6 +18,7 @@ const HELP: &str = "\
 ToyBoxes - run a guest locally
 
   toyboxes run FILE [--memory 64MiB] [--storage 1MiB] [--cpu 0.25core] [--fuel N]
+  toyboxes run FILE.toybox --input-file HOST_FILE  (Linux x86-64 Python, no existing pool)
   toyboxes init [--memory 128MiB] [--storage 8MiB] [--cpu 1core]
   toyboxes check-config FILE.toybox [--details]  (settings and entry metadata only)
   toyboxes check-wasm FILE.toybox  (preparation checks, no instantiation or run)
@@ -156,7 +157,12 @@ fn usage(message: &str) -> Error {
     Error::new("E_USAGE", message)
 }
 
-fn options(args: &[String], limits: &mut Limits, mut fuel: Option<&mut u64>) -> Result<()> {
+fn options<'a>(
+    args: &'a [String],
+    limits: &mut Limits,
+    mut fuel: Option<&mut u64>,
+    mut input: Option<&mut Option<&'a Path>>,
+) -> Result<()> {
     let mut seen = Vec::new();
     for pair in args.chunks(2) {
         let [flag, value] = pair else {
@@ -179,6 +185,15 @@ fn options(args: &[String], limits: &mut Limits, mut fuel: Option<&mut u64>) -> 
                     .ok()
                     .filter(|&n| n != 0 && value.bytes().all(|b| b.is_ascii_digit()))
                     .ok_or_else(|| usage("--fuel expects a positive integer"))?;
+            }
+            "--input-file" => {
+                let slot = input
+                    .take()
+                    .ok_or_else(|| usage("--input-file requires run with a .toybox manifest"))?;
+                if value.is_empty() || value.starts_with('-') {
+                    return Err(usage("--input-file expects a local file path"));
+                }
+                *slot = Some(Path::new(value));
             }
             _ => return Err(usage("unknown option; try toyboxes --help")),
         }
@@ -226,20 +241,34 @@ fn execute(args: &[String]) -> Result<Output> {
     Ok(match (command.as_str(), rest) {
         ("init", flags) => {
             let mut limits = Limits::pool_default();
-            options(flags, &mut limits, None)?;
+            options(flags, &mut limits, None, None)?;
             manager.init(limits)?;
             Output::Pool(limits)
         }
         ("run", [file, flags @ ..]) => {
             let path = Path::new(file);
-            let mut spec = if file.ends_with(".toybox") {
+            let manifest = file.ends_with(".toybox");
+            if !manifest && flags.iter().step_by(2).any(|flag| flag == "--input-file") {
+                return Err(usage("--input-file requires run with a .toybox manifest"));
+            }
+            let mut spec = if manifest {
                 config::load(path)?
             } else {
                 config::direct(path)?
             };
-            options(flags, &mut spec.limits, Some(&mut spec.fuel))?;
+            let mut input = None;
+            options(
+                flags,
+                &mut spec.limits,
+                Some(&mut spec.fuel),
+                Some(&mut input),
+            )?;
             spec.validate()?;
-            Output::Reports(vec![manager.run(spec)?])
+            let report = match input {
+                Some(path) => manager.run_python_with_input_file(spec, path)?,
+                None => manager.run(spec)?,
+            };
+            Output::Reports(vec![report])
         }
         ("create", [file]) => {
             let spec = config::load(Path::new(file))?;
@@ -256,6 +285,9 @@ fn execute(args: &[String]) -> Result<Output> {
             Output::StatsDetails(stats_details::StatsDetails::from_stats(manager.stats()?)?)
         }
         ("logs", [name]) => Output::Text(manager.logs(name)?),
+        ("start", names) if names.iter().any(|name| name == "--input-file") => {
+            return Err(usage("--input-file requires run with a .toybox manifest"));
+        }
         ("start", names) if !names.is_empty() => Output::Reports(manager.start(names)?),
         ("restart", [name]) => Output::Reports(vec![manager.restart(name)?]),
         ("stop", [name]) => {

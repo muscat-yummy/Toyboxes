@@ -1,5 +1,6 @@
 //! Local foreground jobs. Per-job leases outlive short catalog transactions.
 mod catalog;
+mod input_file;
 use super::*;
 use crate::session::{machines, machines_with_error_context};
 use catalog::{Catalog, MAX_LOG, State, busy, discard, write_atomic};
@@ -167,6 +168,39 @@ impl Managed {
         let mut report = first(self.execute(batch)?)?;
         report.name = original;
         Ok(report)
+    }
+
+    /// Run one Python guest with one explicitly selected trusted local file.
+    /// The source bytes become the private file `input`; its host path is never
+    /// exposed to the guest. This opt-in is Linux x86-64 only and refuses any
+    /// existing managed home rather than bypassing its pool.
+    pub fn run_python_with_input_file(&self, spec: Spec, path: &std::path::Path) -> Result<Report> {
+        if !input_file::SUPPORTED {
+            return Err(input_file::unsupported());
+        }
+        spec.validate()?;
+        if spec.runtime != Runtime::Python || !spec.filesystem || spec.limits.storage == 0 {
+            return Err(Error::new(
+                "E_CONFIG",
+                "input file requires Python with private files and positive storage",
+            ));
+        }
+        match fs::symlink_metadata(&self.home) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err(Error::new("E_IO", "cannot inspect managed home")),
+            Ok(_) => {
+                return Err(Error::new(
+                    "E_STATE",
+                    "input file requires a nonexistent managed home",
+                ));
+            }
+        }
+        let cap = spec
+            .limits
+            .storage
+            .min(crate::isolation::TRANSFER_CAP as u64);
+        let session = Session::new(spec.limits)?;
+        session.run_python_with_input(spec, || input_file::read(path, cap))
     }
 
     fn admit(&self, db: &mut Catalog, names: &[String]) -> Result<Batch> {

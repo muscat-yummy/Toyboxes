@@ -361,6 +361,10 @@ pub(crate) struct Machine {
 }
 
 impl Machine {
+    pub(crate) fn seed_private_input(&mut self, data: Vec<u8>) -> Result<()> {
+        self.store.data_mut().files.seed_input(data)
+    }
+
     pub(crate) fn new(spec: &Spec, wasm: Vec<u8>, source: Vec<u8>) -> Result<Self> {
         Self::new_inner(
             spec,

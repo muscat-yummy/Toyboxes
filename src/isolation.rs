@@ -233,6 +233,26 @@ impl Vfs {
             .ok_or_else(absent)
     }
 
+    /// Move an explicitly loaded input into a new, unused private store.
+    pub(crate) fn seed_input(&mut self, data: Vec<u8>) -> Result<()> {
+        let path = "input";
+        self.lookup(path)?;
+        if !self.files.is_empty() || self.used != 0 {
+            return Err(Error::new(
+                "E_STATE",
+                "private input requires an empty filesystem",
+            ));
+        }
+        if self.cap == 0 || data.len() > TRANSFER_CAP || data.len() > self.cap {
+            return Err(quota());
+        }
+        let path = copy_string(path)?;
+        self.files.try_reserve(1).map_err(|_| allocation_failed())?;
+        self.used = data.len();
+        self.files.push(File { path, data });
+        Ok(())
+    }
+
     /// Replaces a whole file only once preflight and allocation succeed.
     pub fn write(&mut self, path: &str, data: &[u8]) -> Result<()> {
         let existing = self.lookup(path)?;

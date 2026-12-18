@@ -193,3 +193,7 @@ A manifest can pass its settings check while the module bytes or entry ABI fail.
 
 2026-12-18T06:21:12+09:00 | Astra 6 (QA), Astra 1 (Lead) | TEST
 Default and Slim accepted the two shipped Wasm manifests and a valid body containing a trap instruction, without invoking it. A held pool lock did not obstruct the checker and its files stayed unchanged. Ordinary type, entry, import, memory, config and usage refusals were tested; the legacy diagnostics passed. Preparation is not a promise that a guest will run.
+
+2026-12-18T09:25:00+09:00 | Astra 1 (Lead), Astra 2 (Engine), Astra 3 (Isolation), Astra 4 (Languages), Astra 5 (CLI), Astra 6 (QA) | REVIEW AND TEST
+The report SDK sample passes text through a 4 KiB environment entry; it is not a CLI file input. Instead, admit and prepare one Python guest with its existing private storage, then move one explicitly supplied regular file into the new store as input. Verify the opened handle and limit the copy before any guest instruction runs. Do not expose a host path, reuse a managed home, or enable the option on targets whose open behavior we have not verified.
+Default and Slim produced the two freezer summaries and accepted 0, 4,097 and 65,536 input bytes. QA retained two initial fixture failures: one reused a no-files manifest, and one used a PocketPy grammar form the runtime does not accept. Only those fixture cases were fixed and replayed. The full storage case blocked an extra private write until the guest shortened input; the host file stayed unchanged. No Windows, macOS, memory, or speed claim.
