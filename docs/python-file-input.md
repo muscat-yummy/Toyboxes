@@ -6,8 +6,13 @@ warmer than −18 °C and reports the minimum, maximum and sum. It accepts
 from −50.0 to 25.0 °C. There is no header. Missing, malformed or out-of-range
 input fails before a summary is printed.
 
-From a source checkout on Linux x86-64, with the Default ToyBoxes executable
-available as `toyboxes`, create a small synthetic input and run:
+## Linux x86-64 and macOS arm64 (Apple Silicon)
+
+Use a trusted source checkout and a matching checked Default build available
+as `toyboxes`. These files come from the checkout; do not assume a stock ZIP
+includes them. Use a regular file in a trusted local directory, with no
+symlink at the final path component. Keep the file and its path unchanged
+during the run. Create a small synthetic input and run:
 
 ~~~sh
 work="$(mktemp -d)"
@@ -59,7 +64,7 @@ it needs neither host Python nor Rust once the executable is available.
 }
 ~~~
 
-The expected JSON is the same as for the Linux example. The command does not
+The expected JSON is the same as above. The command does not
 use your existing pool; close the dedicated PowerShell when done to discard
 the temporary environment settings. It reads only the explicit input file
 through this option; it grants the guest no host directory or network access.

@@ -32,7 +32,7 @@ arbitrary manifests as guest data.
 | `logs NAME` | Print the last available managed log after completion, failure or stop. No live tail. |
 | `remove NAME` | Delete the inactive registration and its log. Leaves source files and pool intact. |
 | `run FILE [--memory SIZE] [--storage SIZE] [--cpu SHARE] [--fuel N]` | Execute once. Explicit flags override validated manifest values or direct-run defaults. |
-| `run FILE.toybox --input-file HOST_FILE` | Linux x86-64 and Windows x64 (MSVC). Copy one trusted local file into a one-shot Python guest's private filesystem. Requires an absent pool home. |
+| `run FILE.toybox --input-file HOST_FILE` | Linux x86-64, macOS arm64 (Apple Silicon), and Windows x64 (MSVC). Copy one trusted local file into a one-shot Python guest's private filesystem. Requires an absent pool home. |
 | `--help`, `--version` | Print the command summary or package version. |
 
 Use `toyboxes` before each command. Flags take separate values. Add
@@ -100,9 +100,9 @@ registered job will start. No automatic retry is scheduled.
 
 ### Give a one-shot Python guest one local file
 
-On Linux x86-64 and Windows x64 (MSVC),
-`toyboxes run FILE.toybox --input-file HOST_FILE` accepts one explicit
-trusted local regular file. Use a Python manifest
+With a matching checked build for Linux x86-64, macOS arm64 (Apple Silicon),
+or Windows x64 (MSVC), `toyboxes run FILE.toybox --input-file HOST_FILE`
+accepts one explicit trusted local regular file. Use a Python manifest
 with `filesystem = "private"` and nonzero storage. Set `TOYBOXES_HOME`
 to a fresh nonexistent path in a private local directory you control;
 do not initialize that path. An existing home is refused, not bypassed.
@@ -113,8 +113,10 @@ work=$(mktemp -d) &&
 TOYBOXES_HOME="$work/absent-pool" toyboxes run ./example.toybox --input-file ./readings.txt
 ```
 
-On Linux, use a relative or absolute path to a regular file, not
-stdin, a symlink, a FIFO, or a device.
+On Linux and macOS, use a relative or absolute path to a regular file on a
+local filesystem. The final path component must not be a symlink. Do not
+use stdin, FIFOs, devices, host mounts, or untrusted parent directories.
+Keep the file and its path unchanged during the run.
 
 On Windows, use a fully qualified drive-letter path such as
 `C:\Lab\readings.bin`, with backslashes, on a directly mounted fixed NTFS
@@ -127,15 +129,15 @@ directory you control. The checks do not detect every drive alias or
 protect against concurrent directory or drive-map changes. Do not edit
 the file during the run. Synchronous disk operations can still block.
 
-On both platforms the host read is capped at the smaller of the
+The host read is capped at the smaller of the
 configured storage allowance and 65,536 bytes. The guest
 receives only the bytes, under the private file name `input`, and
 can read them with `toyboxes.read("input")`. The copy counts against
 the guest storage quota. Guest changes stay private and do not modify
 the source file or persist after exit. This is not a host mount or
 a new network or OS permission. Use only trusted local directories;
-this option is not a guarantee against malicious filesystem changes
-or blocking on unusual mounts. Python runtime selection is unchanged.
+this option does not protect against malicious filesystem changes or races
+and does not guarantee I/O latency. Python runtime selection is unchanged.
 
 The flag is not available with direct `.py` or `.wasm` files or managed
 commands. Unsupported targets refuse the operation without opening the

@@ -57,8 +57,8 @@ disables the file capability. Each filesystem holds at most 128 files, with a
 maximum 64 KiB payload per file. Zero-byte files count toward the file limit;
 payload bytes are charged against storage. A failed replacement leaves existing
 contents intact. There is no public guest delete import in this release.
-In an ordinary run the store starts empty. On supported Linux and Windows
-x64 builds, the one-shot [Python file option](cli.md#give-a-one-shot-python-guest-one-local-file)
+In an ordinary run the store starts empty. On matching checked Linux x86-64,
+macOS arm64 (Apple Silicon), and Windows x64 (MSVC) builds, the one-shot [Python file option](cli.md#give-a-one-shot-python-guest-one-local-file)
 can preload one explicitly supplied file as `input`. Its bytes count
 against the same quota and its contents are discarded after the run.
 The storage quota does not measure host disk use (for example catalog and

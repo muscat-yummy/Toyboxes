@@ -1,8 +1,11 @@
 //! Owned native CLI fixtures. Never accesses user files or a provider.
 #![cfg(all(
-    target_arch = "x86_64",
     target_pointer_width = "64",
-    any(target_os = "linux", all(target_os = "windows", target_env = "msvc"))
+    any(
+        all(target_arch = "x86_64", target_os = "linux"),
+        all(target_arch = "x86_64", target_os = "windows", target_env = "msvc"),
+        all(target_arch = "aarch64", target_os = "macos"),
+    )
 ))]
 
 use serde_json::Value;

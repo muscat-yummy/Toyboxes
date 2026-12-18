@@ -15,6 +15,11 @@ pub(super) const SUPPORTED: bool = cfg!(any(
         target_pointer_width = "64"
     ),
     all(
+        target_os = "macos",
+        target_arch = "aarch64",
+        target_pointer_width = "64"
+    ),
+    all(
         target_os = "windows",
         target_arch = "x86_64",
         target_pointer_width = "64",
@@ -25,14 +30,21 @@ pub(super) const SUPPORTED: bool = cfg!(any(
 pub(super) fn unsupported() -> Error {
     Error::new(
         "E_CONFIG",
-        "private input file is supported only on Linux x86-64 and Windows x64 MSVC",
+        "private input file is supported only on Linux x86-64, macOS arm64, and Windows x64 MSVC",
     )
 }
 
-#[cfg(all(
-    target_os = "linux",
-    target_arch = "x86_64",
-    target_pointer_width = "64"
+#[cfg(any(
+    all(
+        target_os = "linux",
+        target_arch = "x86_64",
+        target_pointer_width = "64"
+    ),
+    all(
+        target_os = "macos",
+        target_arch = "aarch64",
+        target_pointer_width = "64"
+    )
 ))]
 pub(super) fn read(path: &Path, cap: u64) -> Result<Vec<u8>> {
     use std::fs::{self, Metadata, OpenOptions};
@@ -41,8 +53,16 @@ pub(super) fn read(path: &Path, cap: u64) -> Result<Vec<u8>> {
 
     // Linux x86-64 UAPI: asm-generic/fcntl.h. Do not transfer these bits to
     // other OSes or architectures. Parents remain trusted local directories.
+    #[cfg(target_os = "linux")]
     const O_NONBLOCK: i32 = 0o4000;
+    #[cfg(target_os = "linux")]
     const O_NOFOLLOW: i32 = 0o400000;
+
+    // Apple XNU xnu-11215.81.4 bsd/sys/fcntl.h, O_NONBLOCK / O_NOFOLLOW.
+    #[cfg(target_os = "macos")]
+    const O_NONBLOCK: i32 = 0x0000_0004;
+    #[cfg(target_os = "macos")]
+    const O_NOFOLLOW: i32 = 0x0000_0100;
 
     fn unreadable() -> Error {
         Error::new("E_IO", "input must be a readable, unchanged regular file")
@@ -117,6 +137,11 @@ pub(super) use windows::read;
     all(
         target_os = "linux",
         target_arch = "x86_64",
+        target_pointer_width = "64"
+    ),
+    all(
+        target_os = "macos",
+        target_arch = "aarch64",
         target_pointer_width = "64"
     ),
     all(

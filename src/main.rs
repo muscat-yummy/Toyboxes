@@ -18,7 +18,7 @@ const HELP: &str = "\
 ToyBoxes - run a guest locally
 
   toyboxes run FILE [--memory 64MiB] [--storage 1MiB] [--cpu 0.25core] [--fuel N]
-  toyboxes run FILE.toybox --input-file HOST_FILE  (Linux x86-64 or Windows x64 MSVC, no existing pool)
+  toyboxes run FILE.toybox --input-file HOST_FILE  (Linux x86-64, macOS arm64, Windows x64 MSVC; no existing pool)
   toyboxes init [--memory 128MiB] [--storage 8MiB] [--cpu 1core]
   toyboxes check-config FILE.toybox [--details]  (settings and entry metadata only)
   toyboxes check-wasm FILE.toybox  (preparation checks, no instantiation or run)
