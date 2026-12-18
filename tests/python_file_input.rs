@@ -1,9 +1,12 @@
-//! Owned Linux x86-64 CLI fixtures. Never accesses user files or a provider.
-#![cfg(all(target_os = "linux", target_arch = "x86_64"))]
+//! Owned native CLI fixtures. Never accesses user files or a provider.
+#![cfg(all(
+    target_arch = "x86_64",
+    target_pointer_width = "64",
+    any(target_os = "linux", all(target_os = "windows", target_env = "msvc"))
+))]
 
 use serde_json::Value;
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -54,6 +57,12 @@ impl Lab {
             .env("PATH", "")
             .env("TOYBOXES_HOME", self.home())
             .stdin(Stdio::null());
+        #[cfg(windows)]
+        for key in ["SystemRoot", "WINDIR"] {
+            if let Some(value) = std::env::var_os(key) {
+                cmd.env(key, value);
+            }
+        }
         if !cfg!(feature = "embedded-python") {
             cmd.env("TOYBOXES_PYTHON", PACK);
         }
@@ -174,9 +183,26 @@ fn invalid_input_or_setup_is_refused_before_guest_run() {
     let file = lab.file("owned-sentinel input.bin", b"abc");
     let missing = lab.0.join("owned-sentinel missing.bin");
     let link = lab.0.join("owned-sentinel link.bin");
-    symlink(&file, &link).unwrap();
-    for path in [&missing, &lab.0, &link] {
+    for path in [&missing, &lab.0] {
         refusal(&lab.run(&entry, path), "E_IO", 1);
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        refusal(&lab.run(&entry, &link), "E_IO", 1);
+    }
+    #[cfg(windows)]
+    match std::os::windows::fs::symlink_file(&file, &link) {
+        Ok(()) => {
+            refusal(&lab.run(&entry, &link), "E_IO", 1);
+            println!("Windows local owned final reparse refusal verified");
+        }
+        Err(error) if error.raw_os_error() == Some(1314) => {
+            println!(
+                "Windows local owned final reparse refusal not exercised: missing symlink privilege"
+            );
+        }
+        Err(error) => panic!("owned final symlink setup failed: {error}"),
     }
     refusal(
         &lab.run(&lab.manifest("1KiB", "none"), &file),

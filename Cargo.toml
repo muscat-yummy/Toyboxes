@@ -24,6 +24,9 @@ toml = { version = "1", default-features = false, features = ["std", "serde", "p
 wasmi = { version = "=2.0.6", default-features = false, features = ["stable", "std", "validate", "auto-dispatch"] }
 wasmparser = { version = "=0.228.0", default-features = false }
 
+[target.'cfg(all(target_os = "windows", target_arch = "x86_64", target_pointer_width = "64", target_env = "msvc"))'.dependencies]
+winsafe = { version = "=0.0.29", default-features = false, features = ["kernel"] }
+
 [dev-dependencies]
 wat = "1"
 

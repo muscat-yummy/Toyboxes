@@ -33,7 +33,7 @@ UPSTREAM["wasmparser"] = WASM_TOOLS
 def notices(package, choice):
     root = Path(package["manifest_path"]).parent
     files = {p.name.upper(): p for p in root.iterdir() if p.is_file()}
-    primary = next((files[key] for key in ("LICENSE-MIT", "LICENSE.TXT", "LICENSE") if key in files), None)
+    primary = next((files[key] for key in ("LICENSE-MIT", "LICENSE.TXT", "LICENSE", "LICENSE.MD") if key in files), None)
     if primary:
         yield primary.read_text(encoding="utf-8")
     else:

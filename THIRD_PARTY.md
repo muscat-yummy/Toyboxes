@@ -2,7 +2,7 @@
 
 ToyBoxes code is MIT. Dependencies retain their own terms. Include
 [the notices](THIRD_PARTY_NOTICES.txt) when redistributing. This inventory
-covers all 39 non-workspace packages in Cargo.lock across every target,
+covers all 40 non-workspace packages in Cargo.lock across every target,
 including development and build dependencies; not all are linked in the CLI.
 The [Python runtime notices](runtimes/python/licenses/) cover the embedded
 interpreter separately. This inventory excludes OS libraries, the system
@@ -55,4 +55,5 @@ of third-party code. Copies for omitted workspace-root license texts come from
 | [wast](https://crates.io/crates/wast/264.0.0) | 264.0.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | MIT |
 | [wat](https://crates.io/crates/wat/1.264.0) | 1.264.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | MIT |
 | [winnow](https://crates.io/crates/winnow/1.0.5) | 1.0.5 | MIT | MIT |
+| [winsafe](https://crates.io/crates/winsafe/0.0.29) | 0.0.29 | MIT | MIT |
 | [zmij](https://crates.io/crates/zmij/1.0.23) | 1.0.23 | MIT | MIT |

@@ -1,17 +1,31 @@
 //! Host-only input for the explicit one-shot Python file option.
 use crate::{Error, Result};
+#[cfg(not(all(
+    target_os = "windows",
+    target_arch = "x86_64",
+    target_pointer_width = "64",
+    target_env = "msvc"
+)))]
 use std::path::Path;
 
-pub(super) const SUPPORTED: bool = cfg!(all(
-    target_os = "linux",
-    target_arch = "x86_64",
-    target_pointer_width = "64"
+pub(super) const SUPPORTED: bool = cfg!(any(
+    all(
+        target_os = "linux",
+        target_arch = "x86_64",
+        target_pointer_width = "64"
+    ),
+    all(
+        target_os = "windows",
+        target_arch = "x86_64",
+        target_pointer_width = "64",
+        target_env = "msvc"
+    )
 ));
 
 pub(super) fn unsupported() -> Error {
     Error::new(
         "E_CONFIG",
-        "private input file is supported only on Linux x86-64",
+        "private input file is supported only on Linux x86-64 and Windows x64 MSVC",
     )
 }
 
@@ -82,10 +96,35 @@ pub(super) fn read(path: &Path, cap: u64) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-#[cfg(not(all(
-    target_os = "linux",
+#[cfg(all(
+    target_os = "windows",
     target_arch = "x86_64",
-    target_pointer_width = "64"
+    target_pointer_width = "64",
+    target_env = "msvc"
+))]
+#[path = "input_file_windows.rs"]
+mod windows;
+
+#[cfg(all(
+    target_os = "windows",
+    target_arch = "x86_64",
+    target_pointer_width = "64",
+    target_env = "msvc"
+))]
+pub(super) use windows::read;
+
+#[cfg(not(any(
+    all(
+        target_os = "linux",
+        target_arch = "x86_64",
+        target_pointer_width = "64"
+    ),
+    all(
+        target_os = "windows",
+        target_arch = "x86_64",
+        target_pointer_width = "64",
+        target_env = "msvc"
+    )
 )))]
 pub(super) fn read(_: &Path, _: u64) -> Result<Vec<u8>> {
     Err(unsupported())

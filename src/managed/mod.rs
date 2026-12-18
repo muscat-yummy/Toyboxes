@@ -172,8 +172,9 @@ impl Managed {
 
     /// Run one Python guest with one explicitly selected trusted local file.
     /// The source bytes become the private file `input`; its host path is never
-    /// exposed to the guest. This opt-in is Linux x86-64 only and refuses any
-    /// existing managed home rather than bypassing its pool.
+    /// exposed to the guest. Linux x86-64 and Windows x64 (MSVC) apply
+    /// their respective trusted local-file restrictions. An existing
+    /// managed home is refused rather than bypassed.
     pub fn run_python_with_input_file(&self, spec: Spec, path: &std::path::Path) -> Result<Report> {
         if !input_file::SUPPORTED {
             return Err(input_file::unsupported());

@@ -227,6 +227,7 @@ dependencies = [
  "wasmi",
  "wasmparser 0.228.0",
  "wat",
+ "winsafe",
 ]
 
 [[package]]
@@ -333,6 +334,12 @@ checksum = "503b6b35edf5f4dd672a2a3104a377744f340d65d10d4214546fe6892f956f93"
 dependencies = [
  "wast",
 ]
+
+[[package]]
+name = "winsafe"
+version = "0.0.29"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ef0ffc427f045c0cc9ebffd6f4f91153dcd2a1547b5c3c29ee3f541e16e95c6"
 
 [[package]]
 name = "winnow"
