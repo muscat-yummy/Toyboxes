@@ -26,8 +26,20 @@ The job checks the output and exit status, empty stderr, unchanged
 source and executable, absent managed home and cleanup before the final
 `WINDOWS_CSV_PACKAGE_PROOF_VERIFIED` marker.
 
-The official archive was authenticated and statically extracted in
-review; the Windows executable and script were not run locally. A
-future exact hosted run can establish its own Windows Server and
-PowerShell result, not Windows 11 hardware, other spreadsheet CSV
-dialects, general Python compatibility, fuel usage or host memory.
+The [initial hosted attempt](https://github.com/muscat-yummy/Toyboxes/actions/runs/50285091050/job/155100863553)
+passed archive verification, then failed in the witness without a
+runtime receipt. It did not establish whether the guest launched.
+The runner's scratch was on D:. GitHub announced a
+[D: ReFS migration](https://github.com/actions/runner-images/issues/15315);
+the actual failed machine's format was not logged.
+
+The follow-up harness keeps the same official archive and executable.
+Only the case files, receipt and run directory move to a fresh direct
+child of the active runner's own positively checked local NTFS profile.
+If that location fails the filesystem, ancestry or owner checks, the
+witness stops before launching ToyBoxes. Phase records contain no paths,
+raw program output, exception messages or credentials.
+
+The follow-up has not been run. A future exact hosted result applies
+only to that Windows Server and PowerShell instance, not Windows 11
+hardware, broader CSV dialects or Python compatibility, fuel or host memory.

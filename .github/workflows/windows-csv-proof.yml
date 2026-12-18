@@ -71,7 +71,7 @@ jobs:
           $check = 'scripts/check-windows-csv-proof.ps1'
           $pins = @{
             $prepare = 'eb9fb523fcaf4576d742964c11ca67f58e291fad950e7903e141b2491f82e540'
-            $check = '71fc533f020866795647447a33ef659872638057e843e14781b8d2bade84a84b'
+            $check = 'e1e3c937e8c2f15ecee740fae7b7032338e3a6e1699713eaf1a8ca1c92b406c9'
           }
           foreach ($script in $pins.Keys) {
             if ((Get-FileHash -LiteralPath $script -Algorithm SHA256).Hash -ine $pins[$script]) { throw 'Wrong script bytes.' }
@@ -94,38 +94,15 @@ jobs:
           try {
             $wire = @(& $check -Scratch $scratch -Project $env:GITHUB_WORKSPACE)
           } catch {
-            $journalPath = Join-Path $scratch 'csv-proof.jsonl'
-            try {
-              $item = Get-Item -LiteralPath $journalPath -Force -ErrorAction Stop
-              if (-not $item.PSIsContainer -and -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
-                  $item.Length -gt 0 -and $item.Length -le 8192) {
-                $last = Get-Content -LiteralPath $journalPath -Tail 1 | ConvertFrom-Json
-                if ($last.phase -ceq 'result') {
-                  $safe = [ordered]@{ phase = 'result' }
-                  foreach ($key in @('status','stdout_bytes','stderr_bytes')) {
-                    $v = $last.$key
-                    if ($v -is [long] -or $v -is [int]) { $safe[$key] = $v }
-                  }
-                  foreach ($key in @('launcher_failure','exact','unchanged','pass')) {
-                    if ($last.$key -is [bool]) { $safe[$key] = $last.$key }
-                  }
-                  if ($last.stdout_sha256 -is [string] -and $last.stdout_sha256 -cmatch '^[0-9a-f]{64}$') {
-                    $safe['stdout_sha256'] = $last.stdout_sha256
-                  }
-                  Write-Output ('WINDOWS_CSV_PROOF_FAILURE ' + ($safe | ConvertTo-Json -Compress))
-                }
-              }
-            } catch {
-              # Never print parse or I/O exceptions: they may expose host paths.
-            }
             throw 'Native CSV witness failed.'
           }
+          $proofPrefix = 'WINDOWS_CSV_FILE_PROOF_VERIFIED schema=1 source=02b7b7ea703dd1f3464d5fe1958bf57a20b7190c run=50265985448 job=155042840311 artifact=17213721605 pe=071201737a41583a8f509647de6a48f717c73117b0bad3f3e75a79856cae4f69 input=707c325961922820694f7bb07a5f0232864a47b303c2835477ab2945ba3a1466 guide=7f8348fac4c7799794751644ec190bc3bc2b29dcd3c8d306197c89f0245aad05 output_bytes=65 output_sha256=41e1f97df86f42bed08ab543ed1c759e24fefd3246f61f463a68c503253184da executions=1 cleaned=true subreport='
+          if ($wire.Count -ne 1 -or $wire[0] -isnot [string] -or
+              $wire[0].Length -ne $proofPrefix.Length + 64 -or
+              -not $wire[0].StartsWith($proofPrefix, [StringComparison]::Ordinal)) { throw 'Wrong CSV witness marker.' }
+          $receiptHash = $wire[0].Substring($proofPrefix.Length)
+          if ($receiptHash -cnotmatch '^[0-9a-f]{64}$') { throw 'Wrong bounded receipt digest.' }
           "CSV_PROOF_PWSH=$psVersion" >> $env:GITHUB_ENV
-          if ($wire.Count -ne 1 -or $wire[0] -cne 'WINDOWS_CSV_FILE_PROOF_VERIFIED schema=1 source=02b7b7ea703dd1f3464d5fe1958bf57a20b7190c run=50265985448 job=155042840311 artifact=17213721605 pe=071201737a41583a8f509647de6a48f717c73117b0bad3f3e75a79856cae4f69 input=707c325961922820694f7bb07a5f0232864a47b303c2835477ab2945ba3a1466 guide=7f8348fac4c7799794751644ec190bc3bc2b29dcd3c8d306197c89f0245aad05 output_bytes=65 output_sha256=41e1f97df86f42bed08ab543ed1c759e24fefd3246f61f463a68c503253184da executions=1 cleaned=true') { throw 'Wrong CSV witness marker.' }
-          $receipt = Get-Item -LiteralPath (Join-Path $scratch 'csv-proof.jsonl') -Force
-          if ($receipt.PSIsContainer -or ($receipt.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-              $receipt.Length -le 0 -or $receipt.Length -gt 8192) { throw 'Wrong bounded receipt.' }
-          $receiptHash = (Get-FileHash -LiteralPath $receipt.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           "CSV_PROOF_SUBREPORT=$receiptHash" >> $env:GITHUB_ENV
       - name: Clean only the owned review directory
         if: always()

@@ -227,3 +227,6 @@ The exact stock GNU Default executable wrote a 65-byte summary for four transact
 
 2026-12-18T20:20:00+09:00 | Astra 1 (Lead), Astra 3 (Isolation), Astra 5 (Transport), Astra 6 (QA) | REVIEW AND DECISION
 Subprocess capture does not verify the operator's PowerShell redirection. Use the original stock Windows Default executable and one real native PowerShell file redirection, with stdout and stderr separate. Pin the source recipe, CRLF fixture, guide and exact 65-byte oracle. Stop on a missing or changed producer; do not rebuild or choose a fallback. Static extraction verified the original PE; native verification is still pending.
+
+2026-12-18T21:20:00+09:00 | Astra 1 (Lead), Astra 3 (Isolation), Astra 5 (Transport), Astra 6 (QA) | REVIEW AND DECISION
+The first Windows CSV job passed archive verification and then failed in the PowerShell checker. It did not record whether ToyBoxes launched. The runner's D: scratch path and the announced move to ReFS make the early NTFS check a plausible cause, not a confirmed one. Keep the same executable and CSV, use only a positively verified owned NTFS profile directory for the case, and log safe phase names before checks. Do not weaken the file policy or rerun blindly.

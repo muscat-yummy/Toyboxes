@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)][string] $Scratch,
     [Parameter(Mandatory)][string] $Project
 )
+Write-Host 'WINDOWS_CSV_PROOF_PHASE witness_entered'
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows -or $PSVersionTable.PSVersion -lt [version]'7.4' -or
@@ -65,6 +66,36 @@ function Add-Receipt {
     $Stream.Flush($true)
 }
 
+function Assert-OwnedProfile {
+    param([string] $Path, [string] $OwnerSid)
+    $null = Assert-Regular $Path $true
+    $acl = Get-Acl -LiteralPath $Path
+    if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $OwnerSid) {
+        throw 'Profile or proof directory owner is not the active account.'
+    }
+    $trusted = @($OwnerSid, 'S-1-5-18', 'S-1-5-32-544')
+    $mutate = [Security.AccessControl.FileSystemRights]'Write, Delete, DeleteSubdirectoriesAndFiles, ChangePermissions, TakeOwnership'
+    foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+        if ($rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+            -not ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -and
+            ($rule.FileSystemRights -band $mutate) -and $rule.IdentityReference.Value -notin $trusted) {
+            throw 'Profile or proof directory permits writes by an unexpected principal.'
+        }
+    }
+}
+
+function Assert-Ancestry {
+    param([string] $Path)
+    $prefixes = [Collections.Generic.Stack[string]]::new()
+    for ($part = $Path; $null -ne $part -and $part -ne ''; $part = [IO.Path]::GetDirectoryName($part)) {
+        $prefixes.Push($part)
+    }
+    while ($prefixes.Count -gt 0) {
+        $null = Assert-Regular ($prefixes.Pop()) $true
+    }
+}
+
+Write-Host 'WINDOWS_CSV_PROOF_PHASE platform_ready'
 $scratchRoot = [IO.Path]::GetFullPath($Scratch)
 $runnerTemp = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\')
 if ($scratchRoot -notmatch '^[A-Za-z]:\\' -or
@@ -73,10 +104,42 @@ if ($scratchRoot -notmatch '^[A-Za-z]:\\' -or
 }
 $null = Assert-Regular $scratchRoot $true
 $null = Assert-Regular $runnerTemp $true
-$drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($scratchRoot))
-if ($drive.DriveType -ne [IO.DriveType]::Fixed -or $drive.DriveFormat -ine 'NTFS') {
-    throw 'Proof requires a fixed local NTFS drive.'
+Write-Host 'WINDOWS_CSV_PROOF_PHASE archive_volume_check'
+try {
+    $archiveDrive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($scratchRoot))
+    if ($archiveDrive.DriveType -ne [IO.DriveType]::Fixed) {
+        Write-Host 'WINDOWS_CSV_PROOF_FILESYSTEM role=archive fixed=false format=not_checked'
+    } else {
+        $archiveFormat = switch ($archiveDrive.DriveFormat) {
+            'NTFS' { 'ntfs' }
+            'ReFS' { 'refs' }
+            default { 'other' }
+        }
+        Write-Host "WINDOWS_CSV_PROOF_FILESYSTEM role=archive fixed=true format=$archiveFormat"
+    }
+} catch {
+    Write-Host 'WINDOWS_CSV_PROOF_FILESYSTEM role=archive fixed=unknown format=unknown'
 }
+Write-Host 'WINDOWS_CSV_PROOF_PHASE profile_check'
+$profileValue = [Environment]::GetFolderPath(
+    [Environment+SpecialFolder]::UserProfile, [Environment+SpecialFolderOption]::DoNotVerify
+)
+if ($profileValue -notmatch '^[A-Za-z]:\\') { throw 'User profile must be an ordinary absolute drive path.' }
+$profileRoot = [IO.Path]::GetFullPath($profileValue).TrimEnd([IO.Path]::DirectorySeparatorChar)
+$drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($profileRoot))
+if ($drive.DriveType -ne [IO.DriveType]::Fixed) {
+    Write-Host 'WINDOWS_CSV_PROOF_FILESYSTEM role=profile fixed=false ntfs=not_checked'
+    throw 'Proof profile requires a fixed local NTFS drive.'
+}
+$ntfs = $drive.DriveFormat -ieq 'NTFS'
+Write-Host ("WINDOWS_CSV_PROOF_FILESYSTEM role=profile fixed=true ntfs={0}" -f $ntfs)
+if (-not $ntfs) { throw 'Proof profile requires a fixed local NTFS drive.' }
+Write-Host 'WINDOWS_CSV_PROOF_PHASE profile_ancestry_owner_check'
+Assert-Ancestry $profileRoot
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+try { $ownerSid = $identity.User.Value } finally { $identity.Dispose() }
+Assert-OwnedProfile $profileRoot $ownerSid
+Write-Host 'WINDOWS_CSV_PROOF_PHASE profile_ready'
 $checkout = [IO.Path]::GetFullPath($Project)
 $exe = Join-Path $scratchRoot 'toyboxes.exe'
 $guide = Join-Path $checkout 'docs/csv-file-report.md'
@@ -100,18 +163,24 @@ foreach ($name in $sourceFiles.Keys) {
     }
     $sourceBefore[$name] = $stamp
 }
-$runDir = Join-Path $scratchRoot ('csv proof ' + [Guid]::NewGuid().ToString('N'))
-$receipt = Join-Path $scratchRoot 'csv-proof.jsonl'
-$stream = [IO.File]::Open($receipt, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+Write-Host 'WINDOWS_CSV_PROOF_PHASE fixture_pins_verified'
+$runDir = Join-Path $profileRoot ('toyboxes-csv-' + [Guid]::NewGuid().ToString('N'))
+$receipt = Join-Path $runDir 'csv-proof.jsonl'
+$stream = $null
+$subreport = $null
 $owned = $false
 $pass = $false
 $priorHome = [Environment]::GetEnvironmentVariable('TOYBOXES_HOME')
 $priorPython = [Environment]::GetEnvironmentVariable('TOYBOXES_PYTHON')
 $priorPath = [Environment]::GetEnvironmentVariable('PATH')
 try {
+    if (Test-Path -LiteralPath $runDir) { throw 'Owned proof directory already exists.' }
     $null = New-Item -ItemType Directory -Path $runDir -ErrorAction Stop
     $owned = $true
-    $null = Assert-Regular $runDir $true
+    Write-Host 'WINDOWS_CSV_PROOF_PHASE child_owner_check'
+    Assert-OwnedProfile $runDir $ownerSid
+    $stream = [IO.File]::Open($receipt, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+    Write-Host 'WINDOWS_CSV_PROOF_PHASE owned_child_ready'
     $copies = @{}
     foreach ($name in $sourceFiles.Keys) {
         $dest = Join-Path $runDir $name
@@ -133,12 +202,15 @@ try {
     $env:TOYBOXES_HOME = $home
     Remove-Item Env:TOYBOXES_PYTHON -ErrorAction SilentlyContinue
     Remove-Item Env:PATH -ErrorAction SilentlyContinue
+    Write-Host 'WINDOWS_CSV_PROOF_PHASE fixtures_copied'
     Add-Receipt $stream @{phase='attempt';case='one-fixed-csv';producer=$producer;run=$run;job=$job;artifact=$artifact;pe=$peHash;input=$inputHash;guide=$guideHash}
+    Write-Host 'WINDOWS_CSV_PROOF_PHASE native_attempt'
     try {
         & $exe run $manifest --input-file $inputPath --output-stdout > $out 2> $err
         $status = $LASTEXITCODE
     } catch {
         Add-Receipt $stream @{phase='result';launcher_failure=$true;pass=$false}
+        Write-Host 'WINDOWS_CSV_PROOF_RESULT launcher_failure=true pass=false'
         throw 'Native CSV launch did not return normally; inspect the bounded receipt.'
     }
 
@@ -155,7 +227,7 @@ try {
         $unchanged = -not (Test-Path -LiteralPath $home) -and
             (Same-Stamp $exeBefore (File-Stamp $exe 2003456)) -and
             (Same-Stamp $guideBefore (File-Stamp $guide 16384))
-        $expectedNames = @($sourceFiles.Keys) + @('summary.csv','stderr.txt')
+        $expectedNames = @($sourceFiles.Keys) + @('summary.csv','stderr.txt','csv-proof.jsonl')
         $observedNames = @(Get-ChildItem -LiteralPath $runDir -Force | ForEach-Object { $_.Name })
         $unchanged = $unchanged -and $observedNames.Count -eq $expectedNames.Count -and
             -not (Compare-Object -ReferenceObject $expectedNames -DifferenceObject $observedNames -CaseSensitive)
@@ -170,7 +242,9 @@ try {
     $pass = $status -eq 0 -and $errLength -eq 0 -and $exact -and $unchanged
     $outBytes = if ($null -ne $outActual) { $outActual.bytes } else { $null }
     $outSha = if ($null -ne $outActual) { $outActual.sha256 } else { $null }
-    Add-Receipt $stream @{phase='result';status=$status;stdout_bytes=$outBytes;stdout_sha256=$outSha;stderr_bytes=$errLength;exact=$exact;unchanged=$unchanged;pass=$pass}
+    $safeResult = @{phase='result';status=$status;stdout_bytes=$outBytes;stdout_sha256=$outSha;stderr_bytes=$errLength;exact=$exact;unchanged=$unchanged;pass=$pass}
+    Add-Receipt $stream $safeResult
+    Write-Host ('WINDOWS_CSV_PROOF_RESULT ' + ($safeResult | ConvertTo-Json -Compress))
     if (-not $pass) { throw 'Native CSV gate failed; inspect the bounded path-free receipt.' }
 } finally {
     [Environment]::SetEnvironmentVariable('TOYBOXES_HOME', $priorHome)
@@ -178,21 +252,40 @@ try {
     [Environment]::SetEnvironmentVariable('PATH', $priorPath)
     $PSNativeCommandUseErrorActionPreference = $nativeErrorPreference
     try {
+        if ($null -ne $stream) {
+            if ($pass) { Add-Receipt $stream @{phase='checked';executions=1} }
+            $stream.Dispose()
+            $stream = $null
+            $subreport = (File-Stamp $receipt 8192).sha256
+            Write-Host "WINDOWS_CSV_PROOF_SUBREPORT sha256=$subreport"
+        }
+    } finally {
+        if ($null -ne $stream) { $stream.Dispose() }
         if ($owned) {
-            $null = Assert-Regular $runDir $true
+            Write-Host 'WINDOWS_CSV_PROOF_PHASE child_cleanup_check'
+            if ([IO.Path]::GetDirectoryName($runDir) -ine $profileRoot -or
+                [IO.Path]::GetFileName($runDir) -cnotmatch '^toyboxes-csv-[0-9a-f]{32}$') {
+                throw 'Wrong local cleanup root.'
+            }
+            Assert-Ancestry $profileRoot
+            Assert-OwnedProfile $profileRoot $ownerSid
+            Assert-OwnedProfile $runDir $ownerSid
             $entries = @(Get-ChildItem -LiteralPath $runDir -Force)
+            $known = @($sourceFiles.Keys) + @('summary.csv','stderr.txt','csv-proof.jsonl')
             foreach ($entry in $entries) {
-                if ($entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                if ($entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                    $entry.Name -cnotin $known) {
                     throw 'Refusing to recurse into unexpected proof state.'
                 }
             }
             foreach ($entry in $entries) { Remove-Item -LiteralPath $entry.FullName -Force }
             Remove-Item -LiteralPath $runDir -Force
             if (Test-Path -LiteralPath $runDir) { throw 'Owned proof directory cleanup incomplete.' }
+            Write-Host 'WINDOWS_CSV_PROOF_PHASE owned_child_cleaned'
         }
-        if ($pass) { Add-Receipt $stream @{phase='complete';executions=1;cleaned=$true} }
-    } finally {
-        $stream.Dispose()
     }
 }
-Write-Output "WINDOWS_CSV_FILE_PROOF_VERIFIED schema=1 source=$producer run=$run job=$job artifact=$artifact pe=$peHash input=$inputHash guide=$guideHash output_bytes=65 output_sha256=$outputHash executions=1 cleaned=true"
+if (-not $pass -or $subreport -cnotmatch '^[0-9a-f]{64}$') {
+    throw 'Missing successful CSV proof.'
+}
+Write-Output "WINDOWS_CSV_FILE_PROOF_VERIFIED schema=1 source=$producer run=$run job=$job artifact=$artifact pe=$peHash input=$inputHash guide=$guideHash output_bytes=65 output_sha256=$outputHash executions=1 cleaned=true subreport=$subreport"
