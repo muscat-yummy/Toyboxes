@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use toyboxes::{Limits, Managed};
+use toyboxes::Limits;
 
 const SENTINEL: &str = "private-witness-marker";
 
@@ -111,9 +111,15 @@ fn shipped_examples_and_valid_trapping_body_are_prepared_without_executing() {
     assert_eq!(snapshot(&p.0), inputs);
 
     let pool = p.0.join("pool");
-    Managed::new(pool.clone())
-        .init(Limits::pool_default())
-        .unwrap();
+    // Wait for the initializing process to exit before taking the witness lock.
+    let init = p.command(
+        pool.as_os_str(),
+        &[OsStr::new("init"), OsStr::new("--json")],
+    );
+    assert_eq!(
+        envelope(&init, 0),
+        json!({"ok":true, "data":Limits::pool_default()})
+    );
     let before = snapshot(&pool);
     let lock = fs::OpenOptions::new()
         .read(true)
