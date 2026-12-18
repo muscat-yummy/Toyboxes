@@ -194,7 +194,8 @@ can create or truncate its redirection target before the CLI starts.
 Check the exit status before using the result. No pool, host output
 path, or new guest permission is provided by this mode.
 
-See [Convert freezer readings to big-endian bytes](private-output.md).
+See [Convert freezer readings to big-endian bytes](private-output.md) or
+[Summarize a spreadsheet CSV by spending category](csv-file-report.md).
 
 ## Read-only diagnostics
 

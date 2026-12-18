@@ -1,0 +1,159 @@
+name: Exact Windows Default packaged CSV proof
+on:
+  push:
+    branches: [review/windows-csv-proof]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact-windows-csv:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Fetch and verify the exact official archive
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSVersion -lt [version]'7.4' -or
+              [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64' -or
+              [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') { throw 'Need native Windows x64 and PowerShell >= 7.4.' }
+          if ($env:GITHUB_REPOSITORY -ine 'muscat-yummy/ToyBoxes') { throw 'Wrong repository.' }
+          if ($env:GITHUB_REF -cne 'refs/heads/review/windows-csv-proof') { throw 'Wrong review ref.' }
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Wrong review checkout.' }
+          $tree = git rev-parse 'HEAD^{tree}'
+          if ($LASTEXITCODE -ne 0 -or $tree -cnotmatch '^[0-9a-f]{40}$') { throw 'Wrong review tree.' }
+          "CSV_PROOF_TREE=$tree" >> $env:GITHUB_ENV
+          $source = '02b7b7ea703dd1f3464d5fe1958bf57a20b7190c'
+          $run = 50265985448
+          $scratch = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N')))
+          "CSV_PROOF_SCRATCH=$($scratch.FullName)" >> $env:GITHUB_ENV
+          $job = Invoke-RestMethod -Uri 'https://api.github.com/repos/muscat-yummy/ToyBoxes/actions/jobs/155042840311' -MaximumRedirection 0 -TimeoutSec 25 -Headers @{
+            Authorization = "Bearer $env:GITHUB_TOKEN"
+            Accept = 'application/vnd.github+json'
+          }
+          if ($job.id -ne 155042840311 -or $job.run_id -ne $run -or $job.head_sha -cne $source -or
+              $job.status -cne 'completed' -or $job.conclusion -cne 'success') { throw 'Wrong producer job.' }
+          $pins = @(
+            @{ id = 17213721605; name = 'ToyBoxes-x86_64-pc-windows-msvc'; length = 7477305; sha = 'd51db291bdd498d5700a98f1bd1b493380e13b1e622d2e58372e856e897800ec'; file = 'windows.zip' }
+          )
+          foreach ($pin in $pins) {
+            $uri = "https://api.github.com/repos/muscat-yummy/ToyBoxes/actions/artifacts/$($pin.id)"
+            $metadata = Invoke-RestMethod -Uri $uri -MaximumRedirection 0 -TimeoutSec 25 -Headers @{
+              Authorization = "Bearer $env:GITHUB_TOKEN"
+              Accept = 'application/vnd.github+json'
+            }
+            $sha = $pin.sha
+            if ($metadata.id -ne $pin.id -or
+                $metadata.name -cne $pin.name -or
+                $metadata.workflow_run.id -ne $run -or
+                $metadata.workflow_run.head_sha -cne $source -or
+                $metadata.expired -ne $false -or
+                ([DateTimeOffset]$metadata.expires_at) -le [DateTimeOffset]::UtcNow -or
+                $metadata.size_in_bytes -ne $pin.length -or
+                $metadata.digest -cne "sha256:$sha") { throw 'Wrong official artifact metadata.' }
+            $wrapper = Join-Path $scratch.FullName $pin.file
+            # Only HTTPS; curl strips Authorization on a hostname change without --location-trusted.
+            curl.exe --disable --fail --silent --show-error --location --max-redirs 4 --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize $pin.length --header "Authorization: Bearer $env:GITHUB_TOKEN" --output $wrapper "$uri/zip"
+            if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $wrapper).Length -ne $pin.length -or
+                (Get-FileHash -LiteralPath $wrapper -Algorithm SHA256).Hash -ine $sha) { throw 'Wrong official artifact bytes.' }
+          }
+      - name: Verify the canonical archive and run the exact CSV witness
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $prepare = 'scripts/prepare-windows-csv-proof.py'
+          $check = 'scripts/check-windows-csv-proof.ps1'
+          $pins = @{
+            $prepare = 'eb9fb523fcaf4576d742964c11ca67f58e291fad950e7903e141b2491f82e540'
+            $check = '71fc533f020866795647447a33ef659872638057e843e14781b8d2bade84a84b'
+          }
+          foreach ($script in $pins.Keys) {
+            if ((Get-FileHash -LiteralPath $script -Algorithm SHA256).Hash -ine $pins[$script]) { throw 'Wrong script bytes.' }
+          }
+          python -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'
+          if ($LASTEXITCODE -ne 0) { throw 'Need preinstalled Python >= 3.11.' }
+          $scratch = $env:CSV_PROOF_SCRATCH
+          $prepared = @(python -I $prepare --wrapper (Join-Path $scratch 'windows.zip') --scratch $scratch)
+          $archivePrefix = 'WINDOWS_CSV_ARCHIVE_VERIFIED '
+          if ($LASTEXITCODE -ne 0 -or $prepared.Count -ne 1 -or $prepared[0].Length -gt 2048 -or
+              -not $prepared[0].StartsWith($archivePrefix, [StringComparison]::Ordinal)) { throw 'Canonical archive preparation failed.' }
+          $archive = $prepared[0].Substring($archivePrefix.Length) | ConvertFrom-Json
+          if ($archive.source -cne '02b7b7ea703dd1f3464d5fe1958bf57a20b7190c' -or $archive.artifact -ne 17213721605 -or
+              $archive.wrapper -cne 'd51db291bdd498d5700a98f1bd1b493380e13b1e622d2e58372e856e897800ec' -or
+              $archive.canonical_default -cne '7e17eedfb7f359af810717ff7d626d6f9a6893aca9743fe355e594ba2eb2b142' -or
+              $archive.pe -cne '071201737a41583a8f509647de6a48f717c73117b0bad3f3e75a79856cae4f69' -or $archive.pe_bytes -ne 2003456) { throw 'Wrong canonical archive receipt.' }
+          $psVersion = '{0}.{1}.{2}' -f $PSVersionTable.PSVersion.Major, $PSVersionTable.PSVersion.Minor, $PSVersionTable.PSVersion.Patch
+          if ($psVersion -cnotmatch '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$' -or
+              $PSVersionTable.PSVersion -lt [version]'7.4') { throw 'Unexpected witness shell version.' }
+          try {
+            $wire = @(& $check -Scratch $scratch -Project $env:GITHUB_WORKSPACE)
+          } catch {
+            $journalPath = Join-Path $scratch 'csv-proof.jsonl'
+            try {
+              $item = Get-Item -LiteralPath $journalPath -Force -ErrorAction Stop
+              if (-not $item.PSIsContainer -and -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+                  $item.Length -gt 0 -and $item.Length -le 8192) {
+                $last = Get-Content -LiteralPath $journalPath -Tail 1 | ConvertFrom-Json
+                if ($last.phase -ceq 'result') {
+                  $safe = [ordered]@{ phase = 'result' }
+                  foreach ($key in @('status','stdout_bytes','stderr_bytes')) {
+                    $v = $last.$key
+                    if ($v -is [long] -or $v -is [int]) { $safe[$key] = $v }
+                  }
+                  foreach ($key in @('launcher_failure','exact','unchanged','pass')) {
+                    if ($last.$key -is [bool]) { $safe[$key] = $last.$key }
+                  }
+                  if ($last.stdout_sha256 -is [string] -and $last.stdout_sha256 -cmatch '^[0-9a-f]{64}$') {
+                    $safe['stdout_sha256'] = $last.stdout_sha256
+                  }
+                  Write-Output ('WINDOWS_CSV_PROOF_FAILURE ' + ($safe | ConvertTo-Json -Compress))
+                }
+              }
+            } catch {
+              # Never print parse or I/O exceptions: they may expose host paths.
+            }
+            throw 'Native CSV witness failed.'
+          }
+          "CSV_PROOF_PWSH=$psVersion" >> $env:GITHUB_ENV
+          if ($wire.Count -ne 1 -or $wire[0] -cne 'WINDOWS_CSV_FILE_PROOF_VERIFIED schema=1 source=02b7b7ea703dd1f3464d5fe1958bf57a20b7190c run=50265985448 job=155042840311 artifact=17213721605 pe=071201737a41583a8f509647de6a48f717c73117b0bad3f3e75a79856cae4f69 input=707c325961922820694f7bb07a5f0232864a47b303c2835477ab2945ba3a1466 guide=7f8348fac4c7799794751644ec190bc3bc2b29dcd3c8d306197c89f0245aad05 output_bytes=65 output_sha256=41e1f97df86f42bed08ab543ed1c759e24fefd3246f61f463a68c503253184da executions=1 cleaned=true') { throw 'Wrong CSV witness marker.' }
+          $receipt = Get-Item -LiteralPath (Join-Path $scratch 'csv-proof.jsonl') -Force
+          if ($receipt.PSIsContainer -or ($receipt.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+              $receipt.Length -le 0 -or $receipt.Length -gt 8192) { throw 'Wrong bounded receipt.' }
+          $receiptHash = (Get-FileHash -LiteralPath $receipt.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "CSV_PROOF_SUBREPORT=$receiptHash" >> $env:GITHUB_ENV
+      - name: Clean only the owned review directory
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:CSV_PROOF_SCRATCH) { return }
+          $owned = [IO.Path]::GetFullPath($env:CSV_PROOF_SCRATCH)
+          $tempRoot = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd([IO.Path]::DirectorySeparatorChar)
+          if ([IO.Path]::GetDirectoryName($owned) -ine $tempRoot -or
+              [IO.Path]::GetFileName($owned) -cnotmatch '^[0-9a-f]{32}$') { throw 'Wrong cleanup root.' }
+          if (-not (Test-Path -LiteralPath $owned)) { throw 'Owned directory unexpectedly absent.' }
+          $rootItem = Get-Item -LiteralPath $owned -Force
+          if (-not $rootItem.PSIsContainer -or ($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid cleanup root.' }
+          $pending = [Collections.Generic.Stack[string]]::new()
+          $pending.Push($owned)
+          while ($pending.Count -gt 0) {
+            foreach ($item in (Get-ChildItem -LiteralPath ($pending.Pop()) -Force)) {
+              if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected cleanup reparse point.' }
+              if ($item.PSIsContainer) { $pending.Push($item.FullName) }
+            }
+          }
+          Remove-Item -LiteralPath $owned -Force -Recurse
+          if (Test-Path -LiteralPath $owned) { throw 'Owned directory cleanup incomplete.' }
+      - name: Record the verified result after cleanup
+        if: success()
+        shell: pwsh
+        run: |
+          if ($env:CSV_PROOF_SUBREPORT -cnotmatch '^[0-9a-f]{64}$') { throw 'Wrong verified subreport hash.' }
+          if ($env:CSV_PROOF_PWSH -cnotmatch '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$') { throw 'Missing witness shell version.' }
+          Write-Output "WINDOWS_CSV_PACKAGE_PROOF_VERIFIED schema=1 review=$env:GITHUB_SHA tree=$env:CSV_PROOF_TREE source=02b7b7ea703dd1f3464d5fe1958bf57a20b7190c run=50265985448 job=155042840311 artifact=17213721605 wrapper=d51db291bdd498d5700a98f1bd1b493380e13b1e622d2e58372e856e897800ec canonical=7e17eedfb7f359af810717ff7d626d6f9a6893aca9743fe355e594ba2eb2b142 pe=071201737a41583a8f509647de6a48f717c73117b0bad3f3e75a79856cae4f69 input=707c325961922820694f7bb07a5f0232864a47b303c2835477ab2945ba3a1466 guide=7f8348fac4c7799794751644ec190bc3bc2b29dcd3c8d306197c89f0245aad05 output_bytes=65 output_sha256=41e1f97df86f42bed08ab543ed1c759e24fefd3246f61f463a68c503253184da pwsh=$env:CSV_PROOF_PWSH subreport=$env:CSV_PROOF_SUBREPORT executions=1 cleaned=true"

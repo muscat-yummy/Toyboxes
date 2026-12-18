@@ -16,3 +16,13 @@ toolchain-notices/*.txt text eol=lf
 /examples/python/freezer-summary.toybox text eol=lf
 /examples/python/freezer-a.bin binary
 /examples/python/freezer-b.bin binary
+
+# Preserve exact first-party spending recipe source and the CRLF CSV fixture.
+/examples/python/spending-summary.py text eol=lf
+/examples/python/spending-summary.toybox text eol=lf
+/examples/python/spending-sample.csv -text whitespace=cr-at-eol
+
+# The isolated Windows CSV witness pins these source bytes.
+/docs/csv-file-report.md text eol=lf
+/scripts/prepare-windows-csv-proof.py text eol=lf
+/scripts/check-windows-csv-proof.ps1 text eol=lf
