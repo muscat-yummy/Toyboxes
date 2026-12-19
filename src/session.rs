@@ -130,6 +130,43 @@ impl Session {
         .ok_or_else(|| Error::new("E_STATE", "scheduler returned no outcome"))
     }
 
+    /// Run one guest with a fixed private `input` file and return its private
+    /// `output` bytes on success. Both files share the configured private storage.
+    /// Private files and positive storage are required. Input is limited to the
+    /// smaller of that storage and 64 KiB, and is copied after admission and
+    /// normal guest preparation. The spec's entry must be trusted as in
+    /// [Self::run].
+    ///
+    /// Empty input and output files are valid. A missing output returns
+    /// `E_NOT_FOUND`; a guest failure returns its error without output or logs.
+    /// This method does not take a cancellation callback.
+    pub fn run_with_private_io(&self, spec: Spec, input: &[u8]) -> Result<Vec<u8>> {
+        if !spec.filesystem || spec.limits.storage == 0 {
+            return Err(Error::new(
+                "E_CONFIG",
+                "private I/O requires private files and positive storage",
+            ));
+        }
+        let cap = spec
+            .limits
+            .storage
+            .min(crate::isolation::TRANSFER_CAP as u64) as usize;
+        if input.len() > cap {
+            return Err(Error::new(
+                "E_SIZE",
+                "input exceeds private file byte limit",
+            ));
+        }
+        self.run_with_output(spec, || {
+            let mut bytes = Vec::new();
+            bytes
+                .try_reserve_exact(input.len())
+                .map_err(|_| Error::new("E_MEMORY", "unable to reserve private input buffer"))?;
+            bytes.extend_from_slice(input);
+            Ok(Some(bytes))
+        })
+    }
+
     pub(crate) fn run_with_output(
         &self,
         spec: Spec,

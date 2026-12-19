@@ -793,6 +793,39 @@ a separate pool.
   control the file and its parent directories. Do not deserialize
   untrusted host paths or give clients an unrestricted file selector.
 
+## In-memory private input and output
+
+Use `session.run_with_private_io(spec, input: &[u8]) -> Result<Vec<u8>>`
+to run one ordinary Wasm or Python guest synchronously. The guest reads
+the supplied bytes from the private file `input` and writes its binary
+result to the private file `output`. Supply a trusted `Spec` as usual:
+ToyBoxes still loads the guest from its configured entry.
+
+```rust,no_run
+use std::path::Path;
+use toyboxes::{config, Result, Session};
+
+fn convert(session: &Session, input: &[u8]) -> Result<Vec<u8>> {
+    // This trusted manifest points to a compiled Wasm guest that reads
+    // private "input" and writes private "output".
+    let spec = config::load(Path::new("converter.toybox"))?;
+    session.run_with_private_io(spec, input)
+}
+```
+
+- The manifest must enable private filesystem access and reserve positive
+  storage. Input is capped at 64 KiB and must fit the configured storage.
+  Both private files and any others the guest writes share that storage
+  quota. The usual session reservations and guest fuel still apply.
+- Output is returned only on success. A present but empty `output` returns
+  an empty vector; a successful guest that does not create `output` returns
+  `E_NOT_FOUND`. No logs or stop callback are exposed by this method.
+  Use the unchanged `Session::run` API for reports and cancellation.
+- No host paths are accepted for input or output data. No temporary data
+  files, stdout writes, or managed home are used. The method does not grant
+  connected I/O or any additional guest permissions. The caller owns the
+  supplied bytes and the returned vector outside the guest quota.
+
 ## Optional connected jobs
 
 [Connected I/O](docs/connected.md) documents the separate Cargo feature and
