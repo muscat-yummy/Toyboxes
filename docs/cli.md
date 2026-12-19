@@ -39,6 +39,7 @@ arbitrary manifests as guest data.
 | `run FILE.toybox --input-stdin` | Read one finite redirected regular file or pipe into private `input`. Linux x86-64 and macOS arm64 only; requires an absent pool home. |
 | `run FILE.toybox --output-stdout` | Export the private file `output` after a successful one-shot Wasm or Python run. Requires nonterminal stdout and an absent pool home. |
 | `run FILE.toybox --output-base64 --json` | Return the private file `output` as Base64 in the JSON success response of a one-shot run. Requires an absent pool home. |
+| `run FILE.toybox --input-file INPUT --output-file ABSOLUTE_NEW_PATH` | Save private `output` to a new local file after a successful one-shot run (GNU/Linux x86-64 only). |
 | `--help`, `--version` | Print the command summary or package version. |
 
 Use `toyboxes` before each command. Resource flags take separate values.
@@ -358,6 +359,35 @@ host destination path.
 
 See [Read Base64 output in PowerShell](private-output.md#read-base64-output-in-powershell).
 
+### Save private output to a new file
+
+On GNU/Linux x86-64, use
+`toyboxes run FILE.toybox --input-file INPUT --output-file ABSOLUTE_NEW_PATH`.
+This option is not supported on musl, macOS, or Windows. The usual limits
+and file-input rules apply. The configured pool home must be a separate,
+absent path. Choose an absolute UTF-8 destination with a basename that
+starts with an ASCII letter or digit. Control characters, empty path
+components (such as repeated or trailing slashes), and `.` or `..`
+components are not allowed. The direct parent must be an existing directory,
+not a symlink. Use a trusted, stationary local directory with case-sensitive
+names and hard-link support; ToyBoxes does not verify all ancestors or
+filesystem properties. Do not configure a pool home in that directory with
+a basename starting with `.toyboxes-output-`, the reserved staging prefix.
+
+An occupied destination returns `E_EXISTS` before the guest runs. After a
+successful run with private `output`, ToyBoxes exclusively creates a
+same-directory staging file with mode 0600, syncs and closes it, then
+publishes the result with a hard link. It does not replace a destination
+created in the meantime or fall back to another publication method. This is
+not a crash-durability or permission-race guarantee; the directory is not
+synced. An exceptional cleanup failure or power loss can leave the staging
+file. If cleanup fails after the hard link succeeds, the command can report
+`E_IO` even though the destination has already been published.
+
+Do not combine this option with `--json` or another output mode. Success
+writes nothing to stdout; check the exit status and the destination bytes.
+See [the freezer example](private-output.md#save-a-new-result-file-on-gnulinux).
+
 ## Read-only diagnostics
 
 Run `toyboxes doctor` for an explanation of the selected runtime and pool.
@@ -596,7 +626,7 @@ or interpolate them into a shell.
 | `E_IO` | Input or state permissions, supported local locking, symlinks, or a changed file. |
 | `E_SIZE` | File, module, source, registration or catalog size. |
 | `E_NOT_FOUND` | Missing pool, registration or private file. Check the current home. |
-| `E_EXISTS` | Already initialized or registered. Inspect `list` before changing anything. |
+| `E_EXISTS` | A pool or registration already exists, or the output destination is occupied. Choose a new output filename; for registrations, inspect `list`. |
 | `E_BUSY` | Active job, conflicting request or lock timeout. Check `list` and `stats`. |
 | `E_STATE` | Invalid catalog or internal state. Preserve the home for diagnosis; do not edit it in place. |
 | `E_POOL` | The requested logical reservations cannot be admitted. When known, the message identifies the [configured ceiling](pool-diagnostics.md): one blocking dimension or the active-job limit. |

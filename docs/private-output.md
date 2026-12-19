@@ -128,3 +128,28 @@ Expected display: `FF-38-FF-3D-FF-51-FF-60-FF-4B-FF-4A`. The example
 decodes with [.NET's FromBase64String](https://learn.microsoft.com/en-us/dotnet/api/system.convert.frombase64string)
 and displays the bytes; it does not write a host output file. This is a
 PowerShell recipe, not a claim of testing on physical Windows hardware.
+
+## Save a new result file on GNU/Linux
+
+On GNU/Linux x86-64 (not musl), use `--output-file` to save the binary result
+to a new absolute path. Unlike shell `>`, which opens the destination before
+ToyBoxes starts, this option publishes private `output` only after the guest
+succeeds. It leaves an existing destination alone, including one created while
+the guest is running. Use an existing, trusted, stationary local directory with
+case-sensitive names and hard-link support. See the [CLI reference](cli.md#save-private-output-to-a-new-file)
+for the publication limits.
+
+From a trusted checkout with a GNU/Linux Default build on PATH:
+
+```sh
+work=$(mktemp -d /tmp/toyboxes-export.XXXXXXXX) &&
+env -u TOYBOXES_PYTHON TOYBOXES_HOME="$work/absent-pool" \
+    toyboxes run examples/python/freezer-big-endian.toybox \
+    --input-file examples/python/freezer-a.bin --output-file "$work/freezer-a.be" &&
+od -An -tx1 "$work/freezer-a.be"
+```
+
+Use a separate, absent pool path and a new filename. On success, ToyBoxes
+prints nothing; the expected file is 12 bytes, shown by `od` as
+`ff 38 ff 3d ff 51 ff 60 ff 4b ff 4a`. Do not add `--json`,
+`--output-base64`, or `--output-stdout` to this command.

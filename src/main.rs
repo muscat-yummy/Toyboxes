@@ -4,6 +4,7 @@ mod manifest_details;
 #[cfg(test)]
 mod plain_tests;
 mod private_output_encoding;
+mod private_output_file;
 mod stats_details;
 
 use serde::Serialize;
@@ -24,6 +25,7 @@ ToyBoxes - run a guest locally
   toyboxes run FILE.toybox --input-stdin  (redirected finite input; Linux x86-64 and macOS arm64)
   toyboxes run FILE.toybox --output-stdout [--input-file HOST_FILE | --input-stdin]  (raw private output; redirect stdout)
   toyboxes run FILE.toybox --output-base64 --json  (encode private output in JSON)
+  toyboxes run FILE.toybox --output-file ABSOLUTE_NEW_PATH  (GNU/Linux x86-64; do not overwrite)
   toyboxes init [--memory 128MiB] [--storage 8MiB] [--cpu 1core]
   toyboxes resize --memory SIZE --storage SIZE --cpu SHARE
   toyboxes check-config FILE.toybox [--details]  (settings and entry metadata only)
@@ -64,6 +66,8 @@ enum Output {
     #[serde(skip_serializing)]
     Binary(Vec<u8>),
     Encoded(private_output_encoding::EncodedOutput),
+    #[serde(skip_serializing)]
+    FilePublished,
     Doctor(doctor::Diagnosis),
     ManifestDetails(manifest_details::ManifestDetails),
     WasmCheck {
@@ -109,6 +113,7 @@ impl Output {
         match self {
             Self::Text(text) => plain(out, text)?,
             Self::Binary(_) => return Err(io::Error::other("binary output requires raw stdout")),
+            Self::FilePublished => {}
             Self::Encoded(_) => return Err(io::Error::other("encoded output requires JSON")),
             Self::Doctor(diagnosis) => diagnosis.print(out)?,
             Self::ManifestDetails(details) => details.print(out)?,
@@ -242,17 +247,23 @@ struct StreamMode {
     stdin: bool,
     stdout: bool,
     base64: bool,
+    output_file: Option<PathBuf>,
 }
 
 fn take_stream_flags(args: &mut Vec<String>) -> Result<StreamMode> {
     let Some(first_flag) = args.iter().find(|arg| {
         matches!(
             arg.as_str(),
-            "--input-stdin" | "--output-stdout" | "--output-base64"
+            "--input-stdin" | "--output-stdout" | "--output-base64" | "--output-file"
         )
     }) else {
         return Ok(StreamMode::default());
     };
+    if args.iter().any(|arg| arg == "--output-file")
+        && !matches!(args.as_slice(), [cmd, file, ..] if cmd == "run" && file.ends_with(".toybox") && !file.starts_with('-'))
+    {
+        return Err(usage("--output-file requires run with a .toybox manifest"));
+    }
     if args.iter().any(|arg| arg == "--output-base64")
         && !matches!(args.as_slice(), [cmd, file, ..] if cmd == "run" && file.ends_with(".toybox") && !file.starts_with('-'))
     {
@@ -277,6 +288,18 @@ fn take_stream_flags(args: &mut Vec<String>) -> Result<StreamMode> {
             "--input-stdin" if mode.stdin => return Err(usage("duplicate --input-stdin")),
             "--output-stdout" if mode.stdout => return Err(usage("duplicate --output-stdout")),
             "--output-base64" if mode.base64 => return Err(usage("duplicate --output-base64")),
+            "--output-file" => {
+                if mode.output_file.is_some() {
+                    return Err(usage("duplicate --output-file"));
+                }
+                let value = rest
+                    .next()
+                    .ok_or_else(|| usage("--output-file needs a path"))?;
+                if value.is_empty() || value.starts_with('-') {
+                    return Err(usage("--output-file needs a path"));
+                }
+                mode.output_file = Some(PathBuf::from(value));
+            }
             "--output-base64" => mode.base64 = true,
             "--input-stdin" => mode.stdin = true,
             "--output-stdout" => mode.stdout = true,
@@ -286,7 +309,7 @@ fn take_stream_flags(args: &mut Vec<String>) -> Result<StreamMode> {
                     .ok_or_else(|| usage("each option needs one value"))?;
                 if matches!(
                     value.as_str(),
-                    "--input-stdin" | "--output-stdout" | "--output-base64"
+                    "--input-stdin" | "--output-stdout" | "--output-base64" | "--output-file"
                 ) {
                     return Err(usage("stream flags cannot be used as option values"));
                 }
@@ -304,6 +327,18 @@ fn take_stream_flags(args: &mut Vec<String>) -> Result<StreamMode> {
     if mode.stdin && file_input {
         return Err(usage("--input-stdin cannot be combined with --input-file"));
     }
+    if mode.output_file.is_some() && !private_output_file::SUPPORTED {
+        return Err(private_output_file::unsupported());
+    }
+    if mode
+        .output_file
+        .as_ref()
+        .is_some_and(|path| !path.to_str().is_some_and(private_output_file::valid_path))
+    {
+        return Err(usage(
+            "--output-file requires an ordinary absolute new path",
+        ));
+    }
     // On Windows, reject a valid stdin mode before either stream is inspected.
     #[cfg(target_os = "windows")]
     if mode.stdin {
@@ -318,8 +353,11 @@ fn take_stream_flags(args: &mut Vec<String>) -> Result<StreamMode> {
     Ok(mode)
 }
 
-fn captured_output(bytes: Vec<u8>, encoded: bool) -> Result<Output> {
-    if encoded {
+fn captured_output(bytes: Vec<u8>, streams: &StreamMode) -> Result<Output> {
+    if let Some(path) = &streams.output_file {
+        private_output_file::publish(path, &bytes)?;
+        Ok(Output::FilePublished)
+    } else if streams.base64 {
         Ok(Output::Encoded(
             private_output_encoding::EncodedOutput::from_bytes(bytes)?,
         ))
@@ -364,6 +402,9 @@ fn execute(args: &[String], streams: StreamMode) -> Result<Output> {
         Some(home) => PathBuf::from(home),
         None => PathBuf::from(".toyboxes"),
     };
+    if let Some(path) = &streams.output_file {
+        private_output_file::precheck(path, &home)?;
+    }
     let manager = Managed::new(home);
     Ok(match (command.as_str(), rest) {
         ("init", flags) => {
@@ -448,23 +489,23 @@ fn execute(args: &[String], streams: StreamMode) -> Result<Output> {
             )?;
             spec.validate()?;
             if let (Some(primary), Some(secondary)) = (input, aux) {
-                if streams.stdout || streams.base64 {
+                if streams.stdout || streams.base64 || streams.output_file.is_some() {
                     return captured_output(
                         manager.run_with_input_pair_and_output(spec, primary, secondary)?,
-                        streams.base64,
+                        &streams,
                     );
                 }
                 return Ok(Output::Reports(vec![
                     manager.run_with_input_pair(spec, primary, secondary)?,
                 ]));
             }
-            if streams.stdout || streams.base64 {
+            if streams.stdout || streams.base64 || streams.output_file.is_some() {
                 let bytes = if streams.stdin {
                     manager.run_with_stdin_and_output(spec)?
                 } else {
                     manager.run_with_output_file(spec, input)?
                 };
-                return captured_output(bytes, streams.base64);
+                return captured_output(bytes, &streams);
             }
             let report = match (streams.stdin, input) {
                 (true, _) => manager.run_with_stdin(spec)?,
@@ -558,10 +599,15 @@ fn dispatch() -> io::Result<ExitCode> {
     let mut args = env::args_os().skip(1).collect::<Vec<_>>();
     let flags = args.iter().filter(|v| *v == "--json").count();
     let output_requested = args.iter().any(|v| v == "--output-stdout");
+    let file_requested = args.iter().any(|v| v == "--output-file");
     let encoded_requested = args.iter().any(|v| v == "--output-base64");
     args.retain(|v| v != "--json");
     let result = if flags > 1 {
         Err(usage("duplicate --json"))
+    } else if file_requested && (output_requested || encoded_requested || flags != 0) {
+        Err(usage(
+            "--output-file cannot be combined with --output-stdout, --output-base64, or --json",
+        ))
     } else if encoded_requested && output_requested {
         Err(usage(
             "--output-base64 cannot be combined with --output-stdout",
@@ -582,6 +628,9 @@ fn dispatch() -> io::Result<ExitCode> {
                 execute(&args, streams)
             })
     };
+    if matches!(&result, Ok(Output::FilePublished)) {
+        return Ok(ExitCode::SUCCESS);
+    }
     if let Ok(Output::Binary(bytes)) = &result {
         let mut out = io::stdout().lock();
         if out.write_all(bytes).and_then(|()| out.flush()).is_err() {
@@ -600,7 +649,7 @@ fn dispatch() -> io::Result<ExitCode> {
         _ => None,
     };
     let mut out = io::stdout().lock();
-    if flags != 0 && !output_requested {
+    if flags != 0 && !output_requested && !file_requested {
         let envelope = Envelope {
             ok: error.is_none(),
             error,
@@ -619,7 +668,9 @@ fn dispatch() -> io::Result<ExitCode> {
             )?;
         }
     }
-    out.flush()?;
+    if !file_requested {
+        out.flush()?;
+    }
     Ok(match error {
         None => ExitCode::SUCCESS,
         Some(e) if e.code == "E_USAGE" => ExitCode::from(2),
