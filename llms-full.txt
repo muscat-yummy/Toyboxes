@@ -793,6 +793,45 @@ a separate pool.
   control the file and its parent directories. Do not deserialize
   untrusted host paths or give clients an unrestricted file selector.
 
+## Run Wasm bytes without a module file
+
+For an application that bundles its guest, use
+`Session::run_wasm_bytes(&WasmJob, &[u8], stop) -> Result<Report>`.
+The SDK takes the module bytes directly; it does not read an entry path,
+manifest, or managed pool. This is for compatible core Wasm only, not
+Python source, connected jobs, or native code.
+
+For example, save this as `examples/embed_bytes.rs` in the source checkout
+and run `cargo run --locked --example embed_bytes`. The compiler embeds the
+existing hello guest; the executable does not need the Wasm file at runtime.
+
+```rust
+use toyboxes::{Limits, Result, Session, WasmJob};
+
+fn main() -> Result<()> {
+    let session = Session::new(Limits::pool_default())?;
+    let job = WasmJob::new("hello", Limits { storage: 0, ..Limits::default() });
+    let report = session.run_wasm_bytes(
+        &job,
+        include_bytes!("hello.wasm"),
+        |_, _| false,
+    )?;
+    if let Some(error) = report.error {
+        return Err(error);
+    }
+    println!("{}: {} bytes logged", report.name, report.logs.len());
+    Ok(())
+}
+```
+
+`WasmJob::new` takes the guest limits explicitly. It starts with default fuel,
+an empty guest environment, and private files disabled. The caller can opt in
+to the same quota-limited private filesystem, not to host files or network
+access. Normal module validation, session reservations, and fuel accounting
+still apply. The callback can request cancellation at a scheduling boundary,
+as with `Session::run`. Reuse the session to share capacity across calls.
+The caller's module buffer is host-owned memory outside the guest quota.
+
 ## In-memory private input and output
 
 Use `session.run_with_private_io(spec, input: &[u8]) -> Result<Vec<u8>>`

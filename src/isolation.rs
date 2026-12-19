@@ -1,4 +1,5 @@
 //! Logical admission accounting and private, ephemeral guest files.
+use crate::api::GuestSettings;
 use crate::{Error, Limits, Result, Runtime, Spec};
 
 use std::sync::{Arc, Mutex};
@@ -328,12 +329,18 @@ const MAX_ENV_BYTES: usize = 16 * 1024;
 
 /// Maximum input binary size. Does not bound engine compilation allocations.
 pub fn module_cap(_spec: &Spec) -> usize {
-    2 * MIB
+    MODULE_CAP
 }
+
+pub(crate) const MODULE_CAP: usize = 2 * MIB;
 
 /// Maximum input source size. Plain Wasm has no source capability.
 pub fn source_cap(spec: &Spec) -> usize {
-    match spec.runtime {
+    source_cap_for(spec.runtime)
+}
+
+pub(crate) fn source_cap_for(runtime: Runtime) -> usize {
+    match runtime {
         Runtime::Wasm => 0,
         Runtime::Python => MIB,
     }
@@ -342,6 +349,10 @@ pub fn source_cap(spec: &Spec) -> usize {
 /// Guest linear-memory byte budget, rounded down to whole WebAssembly pages.
 /// This is a modelled envelope, not a process RSS measurement or limit.
 pub fn linear_memory_cap(spec: &Spec) -> usize {
+    linear_memory_cap_for(spec.settings())
+}
+
+pub(crate) fn linear_memory_cap_for(spec: GuestSettings<'_>) -> usize {
     let storage = if spec.filesystem {
         spec.limits.storage
     } else {
@@ -352,7 +363,7 @@ pub fn linear_memory_cap(spec: &Spec) -> usize {
         .limits
         .memory
         .saturating_sub(storage)
-        .saturating_sub((HOST_ALLOWANCE + module_cap(spec) + source_cap(spec)) as u64)
+        .saturating_sub((HOST_ALLOWANCE + MODULE_CAP + source_cap_for(spec.runtime)) as u64)
         .min(wasm32);
     let n = usize::try_from(remaining).unwrap_or(usize::MAX);
     n / PAGE * PAGE
@@ -360,6 +371,10 @@ pub fn linear_memory_cap(spec: &Spec) -> usize {
 
 /// Validates isolation-related fields before any guest module/source loads.
 pub fn validate(spec: &Spec) -> Result<()> {
+    validate_settings(spec.settings())
+}
+
+pub(crate) fn validate_settings(spec: GuestSettings<'_>) -> Result<()> {
     if spec.fuel == 0 {
         return Err(invalid("fuel must be positive"));
     }
@@ -376,7 +391,7 @@ pub fn validate(spec: &Spec) -> Result<()> {
         Runtime::Wasm => PAGE,
         Runtime::Python => 4 * MIB,
     };
-    if linear_memory_cap(spec) < min {
+    if linear_memory_cap_for(spec) < min {
         return Err(invalid(match spec.runtime {
             Runtime::Wasm => "memory must cover reservations and at least 64 KiB of linear memory",
             Runtime::Python => {
@@ -388,7 +403,7 @@ pub fn validate(spec: &Spec) -> Result<()> {
         return Err(invalid("at most 64 environment entries are allowed"));
     }
     let mut total = 0;
-    for (key, value) in &spec.env {
+    for (key, value) in spec.env {
         if key.len() > MAX_ENV_KEY_BYTES
             || !key
                 .as_bytes()

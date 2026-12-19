@@ -1,5 +1,6 @@
 //! Reject large module declarations before Wasmi begins validation or translation.
-use crate::{Error, Result, Runtime, Spec, isolation};
+use crate::api::GuestSettings;
+use crate::{Error, Result, Runtime, isolation};
 use wasmparser::{
     BinaryReader, ElementItems, Encoding, Parser, Payload, TableInit, TypeRef, ValType,
 };
@@ -70,8 +71,8 @@ pub(crate) fn capability_arity(module: &str, name: &str, profile: GuestProfile) 
 
 /// Shape checks only. The execution engine still fully validates the module
 /// and verifies entry point and host signatures before supplying capabilities.
-pub(crate) fn check(wasm: &[u8], spec: &Spec, profile: GuestProfile) -> Result<()> {
-    if wasm.len() > isolation::module_cap(spec) {
+pub(crate) fn check(wasm: &[u8], spec: GuestSettings<'_>, profile: GuestProfile) -> Result<()> {
+    if wasm.len() > isolation::MODULE_CAP {
         return Err(Error::new("E_SIZE", "guest module exceeds its size limit"));
     }
     // One byte per type. Non-matching signatures use zero; only 2/4 matter.
@@ -79,7 +80,7 @@ pub(crate) fn check(wasm: &[u8], spec: &Spec, profile: GuestProfile) -> Result<(
     let mut type_count = 0;
     let mut seen = 0_u16;
     let mut remaining_locals = TOTAL_LOCALS;
-    let pages = (isolation::linear_memory_cap(spec) as u64) / PAGE;
+    let pages = (isolation::linear_memory_cap_for(spec) as u64) / PAGE;
     for payload in Parser::new(0).parse_all(wasm) {
         let payload = payload.map_err(malformed)?;
         if let Some((id @ 1..=13, _)) = payload.as_section() {
@@ -275,6 +276,7 @@ pub(crate) fn check(wasm: &[u8], spec: &Spec, profile: GuestProfile) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Spec;
     use crate::{DEFAULT_FUEL, Limits};
     use std::collections::BTreeMap;
 
@@ -295,7 +297,11 @@ mod tests {
     }
 
     fn check_wat(wat: &str, spec: &Spec) -> Result<()> {
-        check(&wat::parse_str(wat).unwrap(), spec, spec.runtime.into())
+        check(
+            &wat::parse_str(wat).unwrap(),
+            spec.settings(),
+            spec.runtime.into(),
+        )
     }
 
     #[test]

@@ -1,4 +1,5 @@
-use crate::{Error, Limits, Report, Result, Spec, engine, isolation::Pool, language};
+use crate::api::GuestSettings;
+use crate::{Error, Limits, Report, Result, Spec, WasmJob, engine, isolation::Pool, language};
 use std::collections::BTreeMap;
 
 /// Prepare only after the caller reserves the entire batch. This scratch
@@ -84,6 +85,30 @@ impl Session {
         Ok(engine::schedule(jobs, stop, |report| {
             leases.remove(&report.name);
         }))
+    }
+
+    /// Run one ordinary Wasm module directly from caller-provided bytes.
+    ///
+    /// Uses the same logical admission, preparation, and fuel limits as a
+    /// file-backed Wasm guest. Opens no guest entry path and grants no host I/O.
+    /// A running guest's failure is reported in the returned report.
+    pub fn run_wasm_bytes(
+        &self,
+        job: &WasmJob,
+        wasm: &[u8],
+        stop: impl FnMut(&str, u64) -> bool,
+    ) -> Result<Report> {
+        let mut leases = self.admit_jobs(std::slice::from_ref(job), |job| {
+            job.validate()?;
+            Ok(job.settings())
+        })?;
+        let machine = engine::Machine::new_wasm_bytes(job, wasm)?;
+        engine::schedule(vec![machine], stop, |report| {
+            leases.remove(&report.name);
+        })
+        .into_iter()
+        .next()
+        .ok_or_else(|| Error::new("E_STATE", "scheduler returned no outcome"))
     }
 
     pub(crate) fn run_with_input(
@@ -242,7 +267,18 @@ impl Session {
         &self,
         specs: &'s [Spec],
     ) -> Result<BTreeMap<&'s String, crate::isolation::Lease>> {
-        if specs.is_empty() {
+        self.admit_jobs(specs, |spec| {
+            spec.validate()?;
+            Ok(spec.settings())
+        })
+    }
+
+    fn admit_jobs<'s, T>(
+        &self,
+        jobs: &'s [T],
+        settings: impl Fn(&'s T) -> Result<GuestSettings<'s>>,
+    ) -> Result<BTreeMap<&'s String, crate::isolation::Lease>> {
+        if jobs.is_empty() {
             return Err(Error::new("E_CONFIG", "empty batch"));
         }
         let guard = self
@@ -250,9 +286,9 @@ impl Session {
             .lock()
             .map_err(|_| Error::new("E_STATE", "session admission mutex poisoned"))?;
         let mut leases = BTreeMap::new();
-        for spec in specs {
-            spec.validate()?;
-            leases.insert(&spec.name, self.pool.reserve(&spec.name, spec.limits)?);
+        for job in jobs {
+            let spec = settings(job)?;
+            leases.insert(spec.name, self.pool.reserve(spec.name, spec.limits)?);
         }
         drop(guard);
         Ok(leases)

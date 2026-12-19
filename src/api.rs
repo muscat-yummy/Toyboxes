@@ -83,6 +83,55 @@ pub struct Spec {
     pub env: BTreeMap<String, String>,
     pub filesystem: bool,
 }
+/// Trusted, pathless configuration for a caller-supplied ordinary Wasm module.
+#[derive(Clone, Debug)]
+pub struct WasmJob {
+    pub name: String,
+    pub limits: Limits,
+    pub fuel: u64,
+    pub env: BTreeMap<String, String>,
+    pub filesystem: bool,
+}
+
+impl WasmJob {
+    /// Use the default fuel budget with no environment values or private files.
+    pub fn new(name: impl Into<String>, limits: Limits) -> Self {
+        Self {
+            name: name.into(),
+            limits,
+            fuel: DEFAULT_FUEL,
+            env: BTreeMap::new(),
+            filesystem: false,
+        }
+    }
+
+    pub(crate) fn settings(&self) -> GuestSettings<'_> {
+        GuestSettings {
+            name: &self.name,
+            runtime: Runtime::Wasm,
+            limits: self.limits,
+            fuel: self.fuel,
+            env: &self.env,
+            filesystem: self.filesystem,
+        }
+    }
+
+    pub(crate) fn validate(&self) -> Result<()> {
+        validate_name(&self.name)?;
+        crate::isolation::validate_settings(self.settings())
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct GuestSettings<'a> {
+    pub(crate) name: &'a String,
+    pub(crate) runtime: Runtime,
+    pub(crate) limits: Limits,
+    pub(crate) fuel: u64,
+    pub(crate) env: &'a BTreeMap<String, String>,
+    pub(crate) filesystem: bool,
+}
+
 pub(crate) fn validate_name(name: &str) -> Result<()> {
     if name.len() > 63
         || !name
@@ -101,6 +150,17 @@ pub(crate) fn validate_name(name: &str) -> Result<()> {
     Ok(())
 }
 impl Spec {
+    pub(crate) fn settings(&self) -> GuestSettings<'_> {
+        GuestSettings {
+            name: &self.name,
+            runtime: self.runtime,
+            limits: self.limits,
+            fuel: self.fuel,
+            env: &self.env,
+            filesystem: self.filesystem,
+        }
+    }
+
     pub fn validate(&self) -> Result<()> {
         validate_name(&self.name)?;
         if !self.entry.is_absolute() || self.entry.to_str().is_none_or(|s| s.len() > 4096) {

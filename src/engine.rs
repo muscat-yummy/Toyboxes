@@ -11,11 +11,12 @@ use wasmi::{
     TypedResumableCallHostTrap, TypedResumableCallOutOfFuel, Val, ValType,
 };
 
+use crate::api::GuestSettings;
 use crate::isolation::{self, LOG_CAP, MAX_ENV_KEY_BYTES, MAX_PATH_BYTES, TRANSFER_CAP, Vfs};
 #[cfg(feature = "connected-io")]
 use crate::net::{Endpoint, MAX_TRANSFER as NET_TRANSFER};
 use crate::preflight::GuestProfile;
-use crate::{Error, Report, Result, Spec, preflight};
+use crate::{Error, Report, Result, Spec, WasmJob, preflight};
 
 const NAMESPACE: &str = "toyboxes";
 const SOURCE_CAP: usize = 1 << 20;
@@ -300,7 +301,18 @@ impl PreparedModule {
         profile: GuestProfile,
     ) -> Result<()> {
         spec.validate()?;
-        if wasm.len() > isolation::module_cap(spec) || source.len() > isolation::source_cap(spec) {
+        Self::validate_guest_input(spec.settings(), wasm, source, profile)
+    }
+
+    fn validate_guest_input(
+        spec: GuestSettings<'_>,
+        wasm: &[u8],
+        source: &[u8],
+        profile: GuestProfile,
+    ) -> Result<()> {
+        if wasm.len() > isolation::MODULE_CAP
+            || source.len() > isolation::source_cap_for(spec.runtime)
+        {
             return Err(Error::new("E_SIZE", "guest input exceeds its size limit"));
         }
         preflight::check(wasm, spec, profile)
@@ -407,7 +419,7 @@ impl Machine {
         let prepared = PreparedModule::prepare(spec, &wasm, &source, profile)?;
         drop(wasm);
         Self::instantiate(
-            spec,
+            spec.settings(),
             source,
             &prepared,
             #[cfg(feature = "connected-io")]
@@ -444,7 +456,7 @@ impl Machine {
             }
         };
         Self::instantiate(
-            spec,
+            spec.settings(),
             source,
             prepared,
             #[cfg(feature = "connected-io")]
@@ -452,14 +464,29 @@ impl Machine {
         )
     }
 
+    pub(crate) fn new_wasm_bytes(job: &WasmJob, wasm: &[u8]) -> Result<Self> {
+        job.validate()?;
+        let settings = job.settings();
+        let profile = GuestProfile::Wasm;
+        PreparedModule::validate_guest_input(settings, wasm, &[], profile)?;
+        let prepared = PreparedModule::compile(wasm, profile)?;
+        Self::instantiate(
+            settings,
+            Vec::new(),
+            &prepared,
+            #[cfg(feature = "connected-io")]
+            None,
+        )
+    }
+
     fn instantiate(
-        spec: &Spec,
+        spec: GuestSettings<'_>,
         source: Vec<u8>,
         prepared: &PreparedModule,
         #[cfg(feature = "connected-io")] endpoint: Option<Endpoint>,
     ) -> Result<Self> {
         let engine = prepared.module.engine();
-        let memory_cap = isolation::linear_memory_cap(spec);
+        let memory_cap = isolation::linear_memory_cap_for(spec);
         let mut logs = Vec::new();
         logs.try_reserve_exact(LOG_CAP)
             .map_err(|_| Error::new("E_MEMORY", "unable to reserve log buffer"))?;
