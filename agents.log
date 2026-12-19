@@ -240,3 +240,7 @@ GNU Default and Slim kept the previous catalog and log on member failures, inclu
 2026-12-19T03:20:59+09:00 | Lead, Engine, CLI, Languages, Isolation, QA | DESIGN AND TEST
 A text-based caller should be able to receive a binary result without using shell byte redirection. Encode the same successful private output as padded Base64 only when explicitly requested in JSON. Keep the existing output cap, runtime checks, raw mode and guest permissions; no output path is added.
 GNU/Linux QA checked byte-exact NUL and FF, empty output, the full 65,536-byte result, and failures with no data. The source Python freezer example also matched its expected big-endian bytes. Existing raw output passed; Windows and macOS have not run this candidate.
+
+2026-12-19T09:35:00+09:00 | Lead, Engine, Isolation, Languages, QA | DESIGN AND TEST
+A paired input refusal should tell the operator which of the two flags to fix. Add context only at each existing read, keep the error code and primary-first order, and explain the remaining combined limit if the auxiliary file does not fit. Do not print paths or file sizes, or touch admission, staging, and single-file behavior.
+The GNU/Linux Default and Slim CLI suites passed. The new check names the primary when both files are missing even with the flags reversed, names a missing auxiliary after a valid first file, and explains an auxiliary that exceeds the shared cap. Each keeps its error code and returns no result or pool state. No Windows or macOS run was performed.

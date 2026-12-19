@@ -360,6 +360,14 @@ the guest executes. Keep both files stable: this is not an atomic
 two-file snapshot. The guest cannot see either host path, and neither
 copy persists after the one-shot run.
 
+If reading either file fails, the error keeps its existing code and names
+the flag to check: `--input-file` for the primary file or
+`--aux-input-file` for the auxiliary file. For example, if the second file
+does not fit after the first, `E_SIZE` reports
+`--aux-input-file: input exceeds remaining combined file byte limit`.
+The diagnostic does not include either path or the actual file size.
+Errors before the file reads are not labeled with a file role.
+
 For example, from the checkout root in a POSIX shell:
 
 ```sh
@@ -376,9 +384,10 @@ The report's `logs` field contains this comparison followed by a newline:
 
 Auxiliary input needs a manifest and the primary file flag. It cannot
 be combined with `--input-stdin` or used with managed commands. Use
-ordinary output or `--json`; if the guest writes the private output file,
-you can instead use `--output-stdout` with redirected stdout under its
-usual rules. An existing pool home is refused.
+ordinary output or `--json`. If the guest writes the private output file,
+you can instead use `--output-stdout` with redirected stdout or
+`--output-base64 --json`, under their usual rules. An existing pool home
+is refused.
 
 ### Read a finite input from stdin
 

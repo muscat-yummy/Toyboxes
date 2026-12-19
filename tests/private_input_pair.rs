@@ -288,3 +288,67 @@ fn freezer_comparison_uses_both_original_files() {
     assert_eq!(lab.snapshot(), before);
     assert!(!lab.home().exists());
 }
+
+#[test]
+fn paired_input_reports_the_failed_option_without_disclosing_paths() {
+    use serde_json::{Value, json};
+
+    let lab = Lab::new();
+    lab.put(
+        "job.wasm",
+        wat::parse_str("(module (func (export \"_start\") nop))").unwrap(),
+    );
+    let manifest = lab.manifest("job.wasm", "wasm", "private");
+    let good_primary = lab.put("local primary.bin", [0, 0xff]);
+    let large_aux = lab.put("local auxiliary.bin", [1, 2]);
+    let missing_primary = lab.0.join("missing primary.bin");
+    let missing_aux = lab.0.join("missing auxiliary.bin");
+    let before = lab.snapshot();
+
+    let reversed = [
+        OsStr::new("run"),
+        manifest.as_os_str(),
+        OsStr::new("--aux-input-file"),
+        missing_aux.as_os_str(),
+        OsStr::new("--input-file"),
+        missing_primary.as_os_str(),
+        OsStr::new("--json"),
+    ];
+    for (out, code, message) in [
+        (
+            lab.cli(&reversed),
+            "E_IO",
+            "--input-file: input must be a readable, unchanged regular file",
+        ),
+        (
+            lab.pair(
+                &manifest,
+                &good_primary,
+                &missing_aux,
+                &["--output-base64", "--json"],
+            ),
+            "E_IO",
+            "--aux-input-file: input must be a readable, unchanged regular file",
+        ),
+        (
+            lab.pair(
+                &manifest,
+                &good_primary,
+                &large_aux,
+                &["--storage", "3B", "--output-base64", "--json"],
+            ),
+            "E_SIZE",
+            "--aux-input-file: input exceeds remaining combined file byte limit",
+        ),
+    ] {
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert!(out.stderr.is_empty(), "{out:?}");
+        let response: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(
+            response,
+            json!({"ok":false,"error":{"code":code,"message":message}})
+        );
+        assert_eq!(lab.snapshot(), before);
+        assert!(!lab.home().exists());
+    }
+}
