@@ -340,7 +340,12 @@ mod tests {
             #[cfg(feature = "connected-io")]
             {
                 s.runtime = Runtime::Wasm;
-                check(&wat::parse_str(&io).unwrap(), &s, GuestProfile::Connected).unwrap();
+                check(
+                    &wat::parse_str(&io).unwrap(),
+                    s.settings(),
+                    GuestProfile::Connected,
+                )
+                .unwrap();
             }
         }
         s.runtime = Runtime::Python;
