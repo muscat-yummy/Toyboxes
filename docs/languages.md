@@ -44,6 +44,9 @@ subject to the storage quota. See [isolation](isolation.md). Any guest
 can print its own configuration, data or traceback. Never give it secrets
 that should not appear in logs.
 
+For a file-to-file example, [convert a short size inventory to bytes](python-size-inventory.md)
+using existing private input and output, with no host Python.
+
 ## Read a small CSV export
 
 ```sh
