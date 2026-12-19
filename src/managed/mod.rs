@@ -385,9 +385,8 @@ impl Managed {
         aux: &std::path::Path,
         cap: u64,
     ) -> Result<crate::session::PrivateInputs> {
-        let primary = input_file::read(primary, cap).map_err(|error| {
-            Error::new(error.code, format!("--input-file: {}", error.message))
-        })?;
+        let primary = input_file::read(primary, cap)
+            .map_err(|error| Error::new(error.code, format!("--input-file: {}", error.message)))?;
         let remaining = cap
             .checked_sub(primary.len() as u64)
             .ok_or_else(|| Error::new("E_SIZE", "input exceeds private file byte limit"))?;
