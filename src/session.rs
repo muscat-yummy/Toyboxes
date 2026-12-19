@@ -141,30 +141,68 @@ impl Session {
     /// `E_NOT_FOUND`; a guest failure returns its error without output or logs.
     /// This method does not take a cancellation callback.
     pub fn run_with_private_io(&self, spec: Spec, input: &[u8]) -> Result<Vec<u8>> {
-        if !spec.filesystem || spec.limits.storage == 0 {
-            return Err(Error::new(
-                "E_CONFIG",
-                "private I/O requires private files and positive storage",
-            ));
-        }
-        let cap = spec
-            .limits
-            .storage
-            .min(crate::isolation::TRANSFER_CAP as u64) as usize;
+        let cap = Self::private_input_cap(&spec)?;
         if input.len() > cap {
             return Err(Error::new(
                 "E_SIZE",
                 "input exceeds private file byte limit",
             ));
         }
-        self.run_with_output(spec, || {
-            let mut bytes = Vec::new();
-            bytes
-                .try_reserve_exact(input.len())
-                .map_err(|_| Error::new("E_MEMORY", "unable to reserve private input buffer"))?;
-            bytes.extend_from_slice(input);
-            Ok(Some(bytes))
+        self.run_with_output(spec, || Self::copy_private_input(input).map(Some))
+    }
+
+    /// Run one guest with fixed private `input` and `input2` files and return
+    /// its private `output` bytes on success. The input pair is limited in
+    /// total to the smaller of the configured private storage and 64 KiB.
+    /// Both files are copied after admission and normal guest preparation.
+    ///
+    /// Empty inputs are valid; the output and error contract is the same as
+    /// for [Self::run_with_private_io].
+    pub fn run_with_private_io_pair(
+        &self,
+        spec: Spec,
+        primary: &[u8],
+        auxiliary: &[u8],
+    ) -> Result<Vec<u8>> {
+        let cap = Self::private_input_cap(&spec)?;
+        if primary
+            .len()
+            .checked_add(auxiliary.len())
+            .is_none_or(|total| total > cap)
+        {
+            return Err(Error::new(
+                "E_SIZE",
+                "input exceeds combined file byte limit",
+            ));
+        }
+        self.run_with_inputs_and_output(spec, || {
+            Ok(Some(PrivateInputs {
+                primary: Self::copy_private_input(primary)?,
+                auxiliary: Some(Self::copy_private_input(auxiliary)?),
+            }))
         })
+    }
+
+    fn private_input_cap(spec: &Spec) -> Result<usize> {
+        if !spec.filesystem || spec.limits.storage == 0 {
+            return Err(Error::new(
+                "E_CONFIG",
+                "private I/O requires private files and positive storage",
+            ));
+        }
+        Ok(spec
+            .limits
+            .storage
+            .min(crate::isolation::TRANSFER_CAP as u64) as usize)
+    }
+
+    fn copy_private_input(input: &[u8]) -> Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        bytes
+            .try_reserve_exact(input.len())
+            .map_err(|_| Error::new("E_MEMORY", "unable to reserve private input buffer"))?;
+        bytes.extend_from_slice(input);
+        Ok(bytes)
     }
 
     pub(crate) fn run_with_output(

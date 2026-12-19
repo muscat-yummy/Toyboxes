@@ -100,6 +100,43 @@ fn convert(session: &Session, input: &[u8]) -> Result<Vec<u8>> {
   connected I/O or any additional guest permissions. The caller owns the
   supplied bytes and the returned vector outside the guest quota.
 
+### Pass two byte slices
+
+`session.run_with_private_io_pair(spec, primary: &[u8], auxiliary: &[u8])
+-> Result<Vec<u8>>` stages the slices as private `input` and `input2`.
+They share one input byte limit: the smaller of the configured private
+storage and 64 KiB. Both staged files and anything the guest writes count
+against that storage. The same success rules apply: an empty `output` is
+valid, but a successful guest without `output` returns `E_NOT_FOUND`.
+
+For a freezer comparison, load the two 12-byte fixtures into the
+application and pass a trusted manifest for a guest that reads both private
+files and writes its comparison to `output`. The bundled
+[Python comparison source](../examples/python/freezer-compare.py) shows the
+calculation, but logs its result instead of writing `output`. For a Python
+guest, use an SDK build with the embedded Python runtime.
+
+```rust,no_run
+use std::{fs, path::Path};
+use toyboxes::{Result, Session, config};
+
+fn compare(
+    session: &Session,
+    manifest: &Path,
+) -> std::result::Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let primary = fs::read("examples/python/freezer-a.bin")?;
+    let auxiliary = fs::read("examples/python/freezer-b.bin")?;
+    let spec = config::load(manifest)?;
+    let output: Result<Vec<u8>> =
+        session.run_with_private_io_pair(spec, &primary, &auxiliary);
+    Ok(output?)
+}
+```
+
+Here the application opens the fixture paths. The method receives only
+their bytes, reuses the caller's session, and does not use the CLI, a
+managed home, or temporary data files.
+
 ## Optional connected jobs
 
 [Connected I/O](connected.md) documents the separate Cargo feature and
