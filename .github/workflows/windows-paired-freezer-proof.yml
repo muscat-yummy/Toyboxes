@@ -1,0 +1,133 @@
+name: Exact Windows Default paired-input freezer proof
+
+on:
+  push:
+    branches: [review/windows-paired-freezer-proof]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  paired-freezer:
+    if: github.repository == 'muscat-yummy/Toyboxes' && github.event_name == 'push' && github.ref == 'refs/heads/review/windows-paired-freezer-proof'
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact existing archive and run one paired-input comparison
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = 'd96835b81a9edad4d5530a23ad0cd0d1d364c593'
+          $run = 50481576289
+          $producer = 155765480082
+          $artifact = 17307442433
+          $wrapperSize = 7630677
+          $wrapperHash = '9ebff015d7e5ccb73657e8d3c9c4bea4855e4bd4edd2a747ed015a078580be71'
+          $innerHash = '4c0506e3e945d84d1adb2cb9897a6ea12e51d63dcd0528954d10a0f1469bc95c'
+          $peHash = '16c7be0a05452c732b0439819c59563178cea0a902a30356ca53f34e8459efe6'
+          $helper = 'scripts/check-windows-paired-freezer-proof.py'
+          $helperHash = '13eb931719aa49ab5d550fc0c9a346f8fdef37641f9abf8651e859bd16e9e88c'
+
+          if ($env:GITHUB_REPOSITORY -ine 'muscat-yummy/Toyboxes' -or
+              $env:GITHUB_EVENT_NAME -cne 'push' -or
+              $env:GITHUB_REF -cne 'refs/heads/review/windows-paired-freezer-proof' -or
+              $env:GITHUB_RUN_ATTEMPT -cne '1') { throw 'Wrong review context or attempted rerun.' }
+          if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64' -or
+              [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') {
+            throw 'Expected native Windows x64.'
+          }
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA -or $head -cnotmatch '^[0-9a-f]{40}$') {
+            throw 'Wrong review checkout.'
+          }
+          $parents = git rev-list --parents -n 1 HEAD
+          if ($LASTEXITCODE -ne 0 -or $parents -cne "$head $source") { throw 'Wrong direct review parent.' }
+          $diff = @(git diff --name-only $source HEAD)
+          if ($LASTEXITCODE -ne 0 -or $diff.Count -ne 3 -or
+              ($diff -join [char]10) -cne (@('.github/workflows/ci.yml',
+                '.github/workflows/windows-paired-freezer-proof.yml', $helper) -join [char]10)) {
+            throw 'Unexpected review files.'
+          }
+          if ((Get-FileHash -LiteralPath $helper -Algorithm SHA256).Hash -ine $helperHash) {
+            throw 'Wrong proof helper bytes.'
+          }
+          py -3 -I -B -c 'import sys; sys.exit(sys.version_info < (3, 11))'
+          if ($LASTEXITCODE -ne 0) { throw 'Need preinstalled Python 3.11 or newer for the witness.' }
+
+          $tempRoot = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd([IO.Path]::DirectorySeparatorChar)
+          $driveRoot = [IO.Path]::GetPathRoot($tempRoot)
+          if ($driveRoot -cnotmatch '^[A-Za-z]:\\$') { throw 'Expected direct local runner scratch.' }
+          $volume = [IO.DriveInfo]::new($driveRoot)
+          $rootItem = Get-Item -LiteralPath $tempRoot -Force
+          if ($volume.DriveType -ne [IO.DriveType]::Fixed -or $volume.DriveFormat -cne 'NTFS' -or
+              -not $rootItem.PSIsContainer -or ($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Expected ordinary fixed NTFS runner scratch.'
+          }
+
+          $headers = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = 'application/vnd.github+json' }
+          $api = 'https://api.github.com/repos/muscat-yummy/Toyboxes/actions'
+          $job = Invoke-RestMethod -Uri "$api/jobs/$producer" -MaximumRedirection 0 -TimeoutSec 25 -Headers $headers
+          if ($job.id -ne $producer -or $job.run_id -ne $run -or $job.head_sha -cne $source -or
+              $job.status -cne 'completed' -or $job.conclusion -cne 'success') {
+            throw 'Wrong producer job.'
+          }
+          $uri = "$api/artifacts/$artifact"
+          $meta = Invoke-RestMethod -Uri $uri -MaximumRedirection 0 -TimeoutSec 25 -Headers $headers
+          if ($meta.id -ne $artifact -or $meta.name -cne 'ToyBoxes-x86_64-pc-windows-msvc' -or
+              $meta.workflow_run.id -ne $run -or $meta.workflow_run.head_sha -cne $source -or
+              $meta.expired -ne $false -or ([DateTimeOffset]$meta.expires_at) -le [DateTimeOffset]::UtcNow -or
+              $meta.size_in_bytes -ne $wrapperSize -or $meta.digest -cne "sha256:$wrapperHash") {
+            throw 'Wrong or expired official artifact.'
+          }
+          Write-Output 'WINDOWS_PAIRED_FREEZER_GATE metadata_verified'
+
+          $scratch = Join-Path $tempRoot ('toyboxes-pair-download-' + [Guid]::NewGuid().ToString('N'))
+          if (Test-Path -LiteralPath $scratch) { throw 'Download scratch must be new.' }
+          $null = New-Item -ItemType Directory -Path $scratch
+          $wrapper = Join-Path $scratch 'wrapper.zip'
+          try {
+            # curl strips Authorization when the redirect changes host. No location-trusted.
+            curl.exe --disable --fail --silent --show-error --location --max-redirs 4 --proto '=https' --proto-redir '=https' --max-time 85 --max-filesize $wrapperSize --header "Authorization: Bearer $env:GITHUB_TOKEN" --output $wrapper "$uri/zip"
+            if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $wrapper).Length -ne $wrapperSize -or
+                (Get-FileHash -LiteralPath $wrapper -Algorithm SHA256).Hash -ine $wrapperHash) {
+              throw 'Wrong official archive bytes.'
+            }
+            Remove-Item Env:GITHUB_TOKEN -ErrorAction Stop
+            $headers.Clear()
+            Write-Output 'WINDOWS_PAIRED_FREEZER_GATE wrapper_verified'
+            $evidence = @(py -3 -I -B $helper --wrapper $wrapper)
+            $witnessExit = $LASTEXITCODE
+            $prefix = 'WINDOWS_PAIRED_FREEZER_PROOF '
+            if ($evidence.Count -gt 4 -or ($evidence | Where-Object {
+              $_.Length -gt 2048 -or -not $_.StartsWith($prefix, [StringComparison]::Ordinal)
+            })) { throw 'Invalid witness receipt.' }
+            $evidence | Write-Output
+            if ($witnessExit -ne 0 -or $evidence.Count -ne 4) { throw 'Paired-input freezer witness failed.' }
+            $rows = @($evidence | ForEach-Object { $_.Substring($prefix.Length) | ConvertFrom-Json })
+            if (($rows.phase -join ',') -cne 'prelaunch,observed,result,cleaned' -or
+                $rows[0].wrapper_sha256 -cne $wrapperHash -or $rows[0].pe_sha256 -cne $peHash -or
+                $rows[1].status -ne 0 -or $rows[1].stdout_bytes -lt 1 -or
+                $rows[1].stdout_bytes -gt 4096 -or $rows[1].stderr_bytes -ne 0 -or
+                $rows[2].passed -ne $true -or
+                $rows[2].logs_sha256 -cne '6cf64a5d67ee538236a52376e03680fb0d4938e11a06a5d6267b5462df592827' -or
+                $rows[3].calls -ne 1 -or $rows[3].passed -ne $true -or
+                $rows[2].fuel -ne $rows[3].fuel -or $rows[3].fuel -lt 1 -or $rows[3].fuel -gt 100000000) {
+              throw 'No verified paired-input witness.'
+            }
+          } finally {
+            # Download scratch was created above; only the one known file is permitted.
+            if (Test-Path -LiteralPath $wrapper) { [IO.File]::Delete($wrapper) }
+            [IO.Directory]::Delete($scratch, $false)
+          }
+          Write-Output "WINDOWS_PAIRED_FREEZER_PACKAGE_VERIFIED schema=1 review=$head source=$source run=$run job=$producer artifact=$artifact wrapper=$wrapperHash canonical=$innerHash pe=$peHash helper=$helperHash fuel=$($rows[3].fuel) calls=1 cleaned=true"
